@@ -970,3 +970,9 @@ html.sheet-open #isl,html.sheet-open #islb{opacity:0!important;pointer-events:no
 #dcard .dc-edit{flex:none;height:38px;padding:0 12px;border-radius:12px;border:1px solid var(--pline);background:transparent;font:600 13px/1 var(--sans,inherit);color:inherit;white-space:nowrap}
 /* build 104: tap to switch a field's unit (OLD m/ft) */
 #dcard .dc-ub{flex:none;border:1px solid var(--pline);background:transparent;border-radius:7px;padding:2px 6px;font:inherit;font-size:11px;font-style:normal;color:inherit;opacity:.8;margin-left:4px}
+/* build 107: data card boxes wrap and grow */
+#dcard .dc-in{align-items:flex-start}
+#dcard .dc-in em,#dcard .dc-in .dc-ub{margin-top:10px}
+#dcard textarea.dc-grow{flex:1;min-width:0;border:0;background:transparent;color:var(--pink);font:600 17px/1.25 "B612 Mono",ui-monospace,monospace;padding:8px 0;outline:none;resize:none;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;min-height:0;height:auto;display:block}
+#dcard textarea.dc-grow::placeholder{color:var(--pl);opacity:.55;font-weight:400}
+#dcard .dc-ac{display:flex;flex-wrap:wrap;gap:6px}#dcard .dc-ac:empty{display:none}
