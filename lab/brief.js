@@ -6,8 +6,8 @@
    airports, NIL ones included) and leaves the rest; NOTAMs drop off when they expire. Read on the phone and kept only in
    this phone's storage, never in backups. "Offline" saves the map along the route so it works with no signal.
    Map data: OpenFreeMap, OpenMapTiles, OpenStreetMap contributors. Runways: OurAirports. */
-import { parseBriefing, activeAt, wxCat, locKey, obsTime, textLimits } from "./briefparse.js?b=107";
-import { RWY, ICAO } from "./rwydata.js?b=107";
+import { parseBriefing, activeAt, wxCat, locKey, obsTime, textLimits } from "./briefparse.js?b=108";
+import { RWY, ICAO } from "./rwydata.js?b=108";
 
 const HOST = "https://tiles.openfreemap.org", PHOST = "ptc://tiles.openfreemap.org", STYLES = {light:HOST + "/styles/liberty", dark:HOST + "/styles/dark"};
 const MCACHE = "pt-map-v1", BCACHE = "pt-brief-v1", BKEY = "./briefing.json", DLKEY = "pt.mapdl", PREFKEY = "pt.bmprefs";
@@ -264,15 +264,25 @@ export async function openBriefMap(ctx){
   const MONTH_LAYERS = ["bm-mrc", "bm-mrl", "bm-mrd"];
   let arcsOn = false;   // build 81: once the lifted arcs are drawn, the flat route lines become their shadow on the ground
   const SHADOW = "rgba(5,12,24,.38)";
+  // build 108: the light that runs along the briefing route, from departure to destination, about every 4 s
+  function flowGrad(sp){ const T = "rgba(255,122,26,0)"; if(sp < 0) return ["interpolate", ["linear"], ["line-progress"], 0, T, 1, T];
+    const a = Math.max(.001, sp - .08), b = Math.min(.999, sp), c = Math.min(.9995, sp + .012);
+    return ["interpolate", ["linear"], ["line-progress"], 0, T, a, T, Math.max(a + .0002, b - .03), "rgba(255,122,26,.75)", Math.max(a + .0004, b), "rgba(255,240,214,1)", Math.max(a + .0006, c), T, 1, T] }
+  let flowRaf = 0, flowLast = 0;
+  function flowStart(){ if(flowRaf) return; const tick = now => { if(closed){ flowRaf = 0; return } flowRaf = requestAnimationFrame(tick); if(now - flowLast < 33 || document.hidden) return; flowLast = now;
+      if(!map.getLayer("bm-rtf")) return; map.setPaintProperty("bm-rtf", "line-gradient", flowGrad(ctx.rm() ? -1 : (now / 4000) % 1)) }; flowRaf = requestAnimationFrame(tick) }
   function addOverlays(){
   const dk = o.dataset.look === "dark";
-  map.addSource("bm-nt", {type:"geojson", data:fc()}); map.addSource("bm-rt", {type:"geojson", data:fc()}); map.addSource("bm-rw", {type:"geojson", data:fc()});
+  map.addSource("bm-nt", {type:"geojson", data:fc()}); map.addSource("bm-rt", {type:"geojson", data:fc(), lineMetrics:true}); map.addSource("bm-rw", {type:"geojson", data:fc()});
   map.addLayer({id:"bm-ntf", type:"fill", source:"bm-nt", filter:ntF, paint:{"fill-color":["get", "c"], "fill-opacity":["case", ["get", "on"], .26, .06]}});
   map.addLayer({id:"bm-ntl", type:"line", source:"bm-nt", filter:ntL, paint:{"line-color":["get", "c"], "line-width":1.6, "line-opacity":["case", ["get", "on"], .95, .35]}});
   map.addLayer({id:"bm-ntp", type:"circle", source:"bm-nt", filter:ntP, paint:{"circle-color":["get", "c"], "circle-radius":6, "circle-opacity":["case", ["get", "on"], .9, .3], "circle-stroke-color":"#fff", "circle-stroke-width":1}});
   map.addLayer({id:"bm-rtc", type:"line", source:"bm-rt", filter:["get", "sel"], paint:{"line-color":dk ? "#000" : "#0b1626", "line-width":5, "line-opacity":dk ? .7 : .55}, layout:{"line-cap":"round", "line-join":"round"}});
   map.addLayer({id:"bm-rto", type:"line", source:"bm-rt", filter:["!", ["get", "sel"]], paint:{"line-color":"#f6f1e4", "line-width":1.8, "line-opacity":.45, "line-dasharray":[2, 1.5]}, layout:{"line-cap":"round"}});
+  map.addLayer({id:"bm-rtg", type:"line", source:"bm-rt", filter:["get", "sel"], paint:{"line-color":dk ? "#ff7a1a" : "#d9520a", "line-width":10, "line-blur":7, "line-opacity":dk ? .38 : .28}, layout:{"line-cap":"round", "line-join":"round"}});   // build 108: warm glow
   map.addLayer({id:"bm-rtl", type:"line", source:"bm-rt", filter:["get", "sel"], paint:{"line-color":"#f6f1e4", "line-width":2.4}, layout:{"line-cap":"round", "line-join":"round"}});
+  map.addLayer({id:"bm-rtf", type:"line", source:"bm-rt", filter:["get", "sel"], paint:{"line-width":5, "line-blur":1.5, "line-gradient":flowGrad(-1)}, layout:{"line-cap":"round", "line-join":"round"}});   // the moving light
+  flowStart();
   map.addLayer({id:"bm-rwf", type:"fill", source:"bm-rw", filter:ntF, paint:{"fill-color":"#ff5a45", "fill-opacity":["case", ["get", "on"], .55, .1]}});
   map.addLayer({id:"bm-rwx", type:"line", source:"bm-rw", filter:["==", ["geometry-type"], "LineString"], paint:{"line-color":"#ff5a45", "line-width":["interpolate", ["linear"], ["zoom"], 11, 1.5, 16, 5], "line-opacity":["case", ["get", "on"], 1, .2]}});
   hasOMT = !!(map.getStyle().sources || {}).openmaptiles;
@@ -319,7 +329,7 @@ export async function openBriefMap(ctx){
   let overviewZoom = 4;
   async function startJets(){
     if(!M || closed) return; if(jets){ jets.run(); return }
-    let THREE, build737; try{ THREE = await import("./vendor/three/three.module.min.js"); ({build737} = await import("./jet737.js?b=107")) }catch(e){ return }
+    let THREE, build737; try{ THREE = await import("./vendor/three/three.module.min.js"); ({build737} = await import("./jet737.js?b=108")) }catch(e){ return }
     if(closed) return;
     const cv = document.createElement("canvas"); cv.className = "bmjets"; map.getCanvasContainer().insertBefore(cv, map.getCanvas().nextSibling);
     let R; try{ R = new THREE.WebGLRenderer({canvas:cv, alpha:true, antialias:true}) }catch(e){ cv.remove(); return }
@@ -351,7 +361,7 @@ export async function openBriefMap(ctx){
     rg.setIndex(new THREE.BufferAttribute(ridx, 1).setUsage(THREE.DynamicDrawUsage));
     const rib = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({vertexColors:true, transparent:true, depthTest:false, depthWrite:false, side:THREE.DoubleSide})); rib.renderOrder = -2; rib.frustumCulled = false; scene.add(rib);
     let nv = 0, ni = 0;
-    const lin = hex => { const c = new THREE.Color().setStyle(hex, THREE.SRGBColorSpace); return [c.r, c.g, c.b] }, LIN = {gold:lin("#e9b949"), trail:lin("#faecc8"), goldL:lin("#b98510"), trailL:lin("#9c6a12")};   // deeper on the light map, or they vanish   // vertex colours are linear: convert so the gold stays gold
+    const lin = hex => { const c = new THREE.Color().setStyle(hex, THREE.SRGBColorSpace); return [c.r, c.g, c.b] }, LIN = {gold:lin("#e9b949"), trail:lin("#faecc8"), goldL:lin("#b98510"), trailL:lin("#9c6a12"), hot:lin("#ff7a1a"), core:lin("#fff0d6"), hotL:lin("#d9520a")};   // deeper on the light map, or they vanish   // vertex colours are linear: convert so the gold stays gold
     function ribbon(P, wOf, cOf){   // P: screen points, null breaks the line; wOf(i): width in px; cOf(i): [r,g,b,a] 0..1
       let i = 0; while(i < P.length){ while(i < P.length && !P[i]) i++; let j = i; while(j < P.length && P[j]) j++;
         if(j - i >= 2) for(let k = i; k < j; k++){ if(nv + 2 > RMAX) return; const a = P[Math.max(i, k - 1)], b = P[Math.min(j - 1, k + 1)], q = P[k];
@@ -413,6 +423,7 @@ export async function openBriefMap(ctx){
     function farLimit(cen, pitch){ if(pitch < .5) return 4800; const c = map.getContainer(), W = c.clientWidth; let d = 0;
       for(const xy of [[0, 0], [W / 2, 0], [W, 0]]){ let g; try{ g = map.unproject(xy) }catch(e){ return 4800 } if(!g || !isFinite(g.lng) || !isFinite(g.lat)) return 4800; d = Math.max(d, gcNm(cen, [g.lng, g.lat])) }
       return Math.min(4800, d * 1.15 + 5) }
+    let nowT = 0;
     function drawArcs(cen, pitch, fpx, LIM){
       const W = map.getContainer().clientWidth, Hh = map.getContainer().clientHeight; nv = 0; ni = 0;
       // a point well off screen (or beyond the horizon when you look along it) breaks the line
@@ -422,7 +433,12 @@ export async function openBriefMap(ctx){
         const a0 = map.project(p.A), b0 = map.project(p.B), Lp = Math.hypot(b0.x - a0.x, b0.y - a0.y); p.H = isFinite(Lp) ? Math.min(HMAX, Lp * .22) : HMAX;
         const ar = []; for(let i = 0; i <= 48; i++){ const g = p.gc[i]; if(gcNm(cen, g) > LIM || (p.r.dh && i % 3 === 2)){ ar.push(null); continue }   // deadheads dashed
           const q = map.project(g); ar.push(onScr(q) ? [q.x, q.y - liftOf(p, i / 48)] : null) }
-        const al = Math.min(1, .34 * AK * routeF(p) * (p.r.dh ? .7 : 1)); ribbon(ar, () => 1.8, () => [...GOLD, al]) }
+        const al = Math.min(1, .34 * AK * routeF(p) * (p.r.dh ? .7 : 1));
+        // build 108: a warm glow under each arc and a light that runs along it from A to B (like turn-by-turn route lines); Reduce Motion keeps the glow only
+        if(p.ph == null) p.ph = Math.random(); const HOT = dk ? LIN.hot : LIN.hotL, sp = ctx.rm() ? -9 : ((nowT / 1000 / 3.2) + p.ph) % 1;
+        ribbon(ar, () => 7, () => [...HOT, al * (dk ? .22 : .16)]);
+        ribbon(ar, i => 1.8 + 2.2 * Math.exp(-((((i / 48) - sp) / .05) ** 2)), i => { const k = Math.exp(-((((i / 48) - sp) / .05) ** 2)), m = c => GOLD.map((g, j) => g + (c[j] - g) * k);
+          return [...m(k > .5 ? LIN.core : HOT), Math.min(1, al + .65 * k)] }) }
       for(const p of planes){   // the trails: 20 steps back along the arc from the jet, fading; the selected jet's sinks towards its ground track and spreads
         if(!(p.vis > .01) || p.uu < 0) continue; const dir = p.dir, tc = p.tc, len = .3, N = 20, f = routeF(p) * (p.r.dh ? .5 : 1) * Math.min(1, p.vis * 1.5), me = p === F, Q = [];
         for(let k = 0; k <= N; k++){ const u = tc - dir * len * k / N; if(u < 0 || u > 1) break; const g = gcAt(p.A, p.B, u);
@@ -462,7 +478,7 @@ export async function openBriefMap(ctx){
         if(orb.ox || orb.oy){ const q = map.project(F.cc), c2 = map.unproject([q.x - orb.ox, q.y - orb.oy]); map.jumpTo({center:c2}) } }   // panned: the view rides along, offset as you left it
       const ctr = map.getCenter(), cen = [ctr.lng, ctr.lat], pitch = map.getPitch() * Math.PI / 180, z = map.getZoom();
       const px = 30 / .034, fpx = Math.max(px, 230 / .034 * Math.pow(2, orb.z - FZ));
-      const LIM = farLimit(cen, pitch); drawArcs(cen, pitch, fpx, LIM);   // ~30 px at any zoom; the followed jet ~230 px up close, smaller as you pinch out
+      nowT = now; const LIM = farLimit(cen, pitch); drawArcs(cen, pitch, fpx, LIM);   // ~30 px at any zoom; the followed jet ~230 px up close, smaller as you pinch out
       for(const p of planes){
         if(p.vis <= .01 || gcNm(cen, p.pos) > LIM){ p.T.visible = false; p.sx = null; continue }   // on the ground, round the back of the globe, or beyond what you can see
         const a = map.project(p.pos), t = map.project(p.tail), n = map.project(p.nose); p.T.visible = true;
