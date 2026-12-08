@@ -6,8 +6,8 @@
    airports, NIL ones included) and leaves the rest; NOTAMs drop off when they expire. Read on the phone and kept only in
    this phone's storage, never in backups. "Offline" saves the map along the route so it works with no signal.
    Map data: OpenFreeMap, OpenMapTiles, OpenStreetMap contributors. Runways: OurAirports. */
-import { parseBriefing, activeAt, wxCat, locKey, obsTime, textLimits } from "./briefparse.js?b=108";
-import { RWY, ICAO } from "./rwydata.js?b=108";
+import { parseBriefing, activeAt, wxCat, locKey, obsTime, textLimits } from "./briefparse.js?b=109";
+import { RWY, ICAO } from "./rwydata.js?b=109";
 
 const HOST = "https://tiles.openfreemap.org", PHOST = "ptc://tiles.openfreemap.org", STYLES = {light:HOST + "/styles/liberty", dark:HOST + "/styles/dark"};
 const MCACHE = "pt-map-v1", BCACHE = "pt-brief-v1", BKEY = "./briefing.json", DLKEY = "pt.mapdl", PREFKEY = "pt.bmprefs";
@@ -329,7 +329,7 @@ export async function openBriefMap(ctx){
   let overviewZoom = 4;
   async function startJets(){
     if(!M || closed) return; if(jets){ jets.run(); return }
-    let THREE, build737; try{ THREE = await import("./vendor/three/three.module.min.js"); ({build737} = await import("./jet737.js?b=108")) }catch(e){ return }
+    let THREE, build737; try{ THREE = await import("./vendor/three/three.module.min.js"); ({build737} = await import("./jet737.js?b=109")) }catch(e){ return }
     if(closed) return;
     const cv = document.createElement("canvas"); cv.className = "bmjets"; map.getCanvasContainer().insertBefore(cv, map.getCanvas().nextSibling);
     let R; try{ R = new THREE.WebGLRenderer({canvas:cv, alpha:true, antialias:true}) }catch(e){ cv.remove(); return }
@@ -786,11 +786,11 @@ export async function openBriefMap(ctx){
       ${[B.dep, B.dest, ...(B.altn || [])].filter(Boolean).map(k => `<div role="button" tabindex="0" class="bmrow" data-bmap="${esc(k)}"><i style="background:#8a94a6"></i><span>${esc(k)}<small>${B.notams.filter(n => n.ad === k).length} NOTAMs</small></span><span class="bmk">Zoom in</span></div>`).join("")}
       <details class="bmd"><summary><span>Airspace activations at FL${B.fl || 350} (${aup.length})</span></summary>${aup.map(r => `<p class="bmv${aOn(r) ? "" : " dim"}"><b>${esc(r.id)}</b> ${esc(r.place)} ${r.a}-${r.b}Z ${esc(r.loT)} to ${esc(r.hiT)}</p>`).join("")}<p class="bmv">The briefing gives these as names only, so they cannot be drawn.</p></details>
       <details class="bmd"><summary><span>Other NOTAMs, no area (${other.length})</span></summary>${other.map(n => `<p class="bmv"><b>${esc(n.id)}</b> ${esc(n.sect || "")}</p><pre>${esc(n.text)}</pre>`).join("")}</details>
-      <label class="bmbtn"><input type="file" accept="application/pdf,.pdf" hidden>Add another flight plan</label>
+      <label class="bmbtn"><input type="file" accept="application/pdf,.pdf" hidden>Add another flight plan</label><div role="button" tabindex="0" class="bmbtn ghost" data-pastepdf="near">Paste PDF from clipboard</div>
       <p class="bmv dim">Holding NOTAMs for ${B.places} places from your briefings. A new briefing replaces the places it covers.</p>
       <div role="button" tabindex="0" class="bmbtn ghost" data-bm="drop">Remove all briefings from the phone</div>`) }
   function emptyHtml(){ return `<div class="bmn"><h4>Add today's briefing</h4><p class="bmv">Tap the upload button at the top and pick the briefing PDF. It is read on this phone: the route, NOTAMs, airport weather and winds are drawn on the map. Each new briefing updates the places it covers and keeps the rest. Nothing is uploaded, and it is kept off your backups.</p>
-      <label class="bmbtn"><input type="file" accept="application/pdf,.pdf" hidden>Choose briefing PDF</label></div>` }
+      <label class="bmbtn"><input type="file" accept="application/pdf,.pdf" hidden>Choose briefing PDF</label><div role="button" tabindex="0" class="bmbtn ghost" data-pastepdf="near">Paste PDF from clipboard</div></div>` }
 
   /* ---------- offline ---------- */
   function dlInfo(){ try{ return JSON.parse(localStorage.getItem(DLKEY) || "null") }catch(e){ return null } }
