@@ -984,3 +984,8 @@ html.sheet-open #isl,html.sheet-open #islb{opacity:0!important;pointer-events:no
 .bm .bmclock{letter-spacing:.02em;overflow:hidden;text-overflow:ellipsis;max-width:62vw}
 .bmsecx{margin-left:8px;display:inline-grid;place-items:center;width:20px;height:20px;border-radius:10px;background:rgba(0,0,0,.18);font-size:11px;line-height:1}
 .bmck{display:flex;gap:10px;align-items:center;padding:8px 0;font-size:15px}.bmck input{width:20px;height:20px;accent-color:#e9b949}
+/* build 111: paste box for PDFs */
+#ptpaste{position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,.45);display:grid;place-items:center;padding:20px}
+#ptpaste .ptp-card{background:var(--card,#fbfaf6);color:var(--ink,#1c2230);border-radius:18px;padding:18px;width:min(92vw,380px);display:grid;gap:12px}
+#ptpaste .ptp-box{min-height:110px;border:2px dashed var(--pline,#c9c3b4);border-radius:14px;padding:14px;color:var(--pl,#6a7180);font-size:15px;outline:none;-webkit-user-select:text;user-select:text}
+#ptpaste .ptp-note{font-size:13px;color:var(--pl,#6a7180);margin:0}
