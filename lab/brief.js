@@ -6,8 +6,8 @@
    airports, NIL ones included) and leaves the rest; NOTAMs drop off when they expire. Read on the phone and kept only in
    this phone's storage, never in backups. "Offline" saves the map along the route so it works with no signal.
    Map data: OpenFreeMap, OpenMapTiles, OpenStreetMap contributors. Runways: OurAirports. */
-import { parseBriefing, activeAt, wxCat, locKey, obsTime, textLimits } from "./briefparse.js?b=109";
-import { RWY, ICAO } from "./rwydata.js?b=109";
+import { parseBriefing, activeAt, wxCat, locKey, obsTime, textLimits } from "./briefparse.js?b=110";
+import { RWY, ICAO } from "./rwydata.js?b=110";
 
 const HOST = "https://tiles.openfreemap.org", PHOST = "ptc://tiles.openfreemap.org", STYLES = {light:HOST + "/styles/liberty", dark:HOST + "/styles/dark"};
 const MCACHE = "pt-map-v1", BCACHE = "pt-brief-v1", BKEY = "./briefing.json", DLKEY = "pt.mapdl", PREFKEY = "pt.bmprefs";
@@ -329,7 +329,7 @@ export async function openBriefMap(ctx){
   let overviewZoom = 4;
   async function startJets(){
     if(!M || closed) return; if(jets){ jets.run(); return }
-    let THREE, build737; try{ THREE = await import("./vendor/three/three.module.min.js"); ({build737} = await import("./jet737.js?b=109")) }catch(e){ return }
+    let THREE, build737; try{ THREE = await import("./vendor/three/three.module.min.js"); ({build737} = await import("./jet737.js?b=110")) }catch(e){ return }
     if(closed) return;
     const cv = document.createElement("canvas"); cv.className = "bmjets"; map.getCanvasContainer().insertBefore(cv, map.getCanvas().nextSibling);
     let R; try{ R = new THREE.WebGLRenderer({canvas:cv, alpha:true, antialias:true}) }catch(e){ cv.remove(); return }
@@ -609,7 +609,22 @@ export async function openBriefMap(ctx){
     const next = B.flights.find(f => f.std && f.std > now && f.std - now < 18 * 36e5);
     return (on || next || B.flights.find(f => f.key === B.key) || B.flights[B.flights.length - 1]).key }
   function secs(){ const el = $(o, ".bmsecs"), F = B && B.flights || []; el.hidden = F.length < 2; o.classList.toggle("hassecs", F.length > 1);
-    el.innerHTML = F.map((f, i) => `<div role="tab" tabindex="0" class="bmsec${f.key === selKey ? " on" : ""}" data-bmsec="${esc(f.key)}" aria-selected="${f.key === selKey}"><b>${i + 1}</b> ${esc(secLbl(f))}${f.std ? ` <small>${hhmm(f.std)}</small>` : ""}</div>`).join("") }
+    el.innerHTML = F.map((f, i) => `<div role="tab" tabindex="0" class="bmsec${f.key === selKey ? " on" : ""}" data-bmsec="${esc(f.key)}" aria-selected="${f.key === selKey}"><b>${i + 1}</b> ${esc(secLbl(f))}${f.std ? ` <small>${hhmm(f.std)}</small>` : ""}${f.key === selKey ? `<span class="bmsecx" role="button" tabindex="0" data-bmdel="${esc(f.key)}" aria-label="Remove this flight plan">✕</span>` : ""}</div>`).join("") }
+  // build 110: remove one flight plan, and choose whether its airports' weather and NOTAMs go too (shared airports stay)
+  function delHtml(key){ const f = (B.flights || []).find(x => x.key === key); if(!f) return "";
+    const others = (B.flights || []).filter(x => x.key !== key), used = new Set(others.flatMap(x => [x.dep, x.dest, ...(x.altn || [])]));
+    const mine = [f.dep, f.dest, ...(f.altn || [])].filter((x, i, a) => x && a.indexOf(x) === i), own = mine.filter(x => !used.has(x)), shared = mine.filter(x => used.has(x));
+    return `<div class="bmn"><h4>Remove ${esc(secLbl(f))}${f.std ? " " + hhmm(f.std) : ""}</h4>
+      <label class="bmck"><input type="checkbox" checked disabled> Flight plan: route, winds, times</label>
+      ${own.length ? `<label class="bmck"><input type="checkbox" data-bmdelwx> Weather for ${own.map(esc).join(", ")}</label>
+      <label class="bmck"><input type="checkbox" data-bmdelnt> Airport NOTAMs for ${own.map(esc).join(", ")}</label>` : ""}
+      <p class="bmv dim">${shared.length ? `${shared.map(esc).join(", ")} ${shared.length > 1 ? "are" : "is"} on your other flight plans, so ${shared.length > 1 ? "their" : "its"} weather and NOTAMs stay. ` : ""}FIR NOTAMs and the other flight plans stay on the map.</p>
+      <div role="button" tabindex="0" class="bmbtn" data-bmdelgo="${esc(key)}">Remove</div><div role="button" tabindex="0" class="bmbtn ghost" data-bmdelno="1">Cancel</div></div>` }
+  async function delFlight(key, wx, nt){ if(!S) return; const f = (S.flights || []).find(x => x.key === key); if(!f) return;
+    const used = new Set((S.flights || []).filter(x => x.key !== key).flatMap(x => [x.dep, x.dest, ...(x.altn || [])]));
+    for(const p of [f.dep, f.dest, ...(f.altn || [])].filter(x => x && !used.has(x))){ if(wx) delete S.wx[p]; if(nt) delete S.locs["AD:" + p] }
+    S.flights = S.flights.filter(x => x.key !== key); await putStore(S); B = viewOf(S); selKey = B && B.flights ? defaultKey() : null;
+    closeSheet(); setup(); paintTime(true); sub() }
 
   /* ---------- briefing to map ---------- */
   function setup(){
@@ -870,6 +885,9 @@ export async function openBriefMap(ctx){
   o.addEventListener("click", e => {
     if(sheet._swiped && performance.now() - sheet._swiped < 350 && e.target.closest(".bmsheet")) return;
     if(e.target.closest("[data-sheet]")){ close(); return }   // a flight in the month view: the app opens its sheet once the map has closed
+    const dx = e.target.closest("[data-bmdel]"); if(dx){ e.stopPropagation(); openSheet("del", delHtml(dx.dataset.bmdel)); return }
+    const dg = e.target.closest("[data-bmdelgo]"); if(dg){ delFlight(dg.dataset.bmdelgo, !!(sc.querySelector("[data-bmdelwx]") || {}).checked, !!(sc.querySelector("[data-bmdelnt]") || {}).checked); return }
+    if(e.target.closest("[data-bmdelno]")){ closeSheet(); return }
     const sc2 = e.target.closest("[data-bmsec]"); if(sc2){ pick(sc2.dataset.bmsec); setup(); sub(); const f = B.flights.find(x => x.key === selKey);
       if(f && f.std){ const [a, b] = range(); T = Math.min(b, Math.max(a, f.std)); slide.value = Math.round((T - a) / 6e5) } paintTime(false); fitRoute(true); return }
     const stn = e.target.closest("[data-bmst]"); if(stn){ if(jets) jets.focus(stn.dataset.bmst); else monthSheet("stn", stn.dataset.bmst); return }

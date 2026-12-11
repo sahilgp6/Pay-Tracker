@@ -979,3 +979,8 @@ html.sheet-open #isl,html.sheet-open #islb{opacity:0!important;pointer-events:no
 /* build 109: pasted-PDF messages */
 #pttoast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 96px);transform:translate(-50%,12px);max-width:86vw;background:rgba(20,24,32,.94);color:#f4f1ea;padding:10px 14px;border-radius:14px;font-size:14px;line-height:1.35;opacity:0;pointer-events:none;transition:opacity .2s,transform .3s;z-index:9999;text-align:center}
 #pttoast.on{opacity:1;transform:translate(-50%,0)}
+/* build 110: clock pill on one line; remove a flight plan */
+.bm .bmclock,.bm .bmclock *{white-space:nowrap}
+.bm .bmclock{letter-spacing:.02em;overflow:hidden;text-overflow:ellipsis;max-width:62vw}
+.bmsecx{margin-left:8px;display:inline-grid;place-items:center;width:20px;height:20px;border-radius:10px;background:rgba(0,0,0,.18);font-size:11px;line-height:1}
+.bmck{display:flex;gap:10px;align-items:center;padding:8px 0;font-size:15px}.bmck input{width:20px;height:20px;accent-color:#e9b949}
