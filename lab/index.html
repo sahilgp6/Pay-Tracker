@@ -280,15 +280,15 @@ footer{font-size:11.5px;color:var(--muted);display:flex;justify-content:space-be
 <script>/* intro on a fresh open: cover the page until it starts, so the app does not flash first; give up after 3 s if it cannot load */
 try{ if(localStorage.getItem("crewpaylog.lab.intro")!=="off" && !/[?&]nointro/.test(location.search)){ document.documentElement.classList.add("pti-wait"); setTimeout(()=>document.documentElement.classList.remove("pti-wait"),3000) } }catch(e){}</script>
 <style>html.pti-wait::after{content:"";position:fixed;inset:0;z-index:2147482000;background:#f5f2ea}@media (prefers-color-scheme:dark){html.pti-wait::after{background:#10141b}}</style>
-<link rel="stylesheet" href="lab.css?b=111">
-<script src="intro.js?b=111" defer></script>
+<link rel="stylesheet" href="lab.css?b=112">
+<script src="intro.js?b=112" defer></script>
 <script src="vendor/gsap/gsap.min.js" defer></script>
 <script src="vendor/gsap/MotionPathPlugin.min.js" defer></script>
 <script src="vendor/gsap/DrawSVGPlugin.min.js" defer></script>
 <script src="vendor/lenis/lenis.min.js" defer></script>
-<script src="mapdata.js?b=111"></script>
-<script src="motion.js?b=111" defer></script>
-<script src="lab.js?b=111"></script>
+<script src="mapdata.js?b=112"></script>
+<script src="motion.js?b=112" defer></script>
+<script src="lab.js?b=112"></script>
 </head>
 <body>
 <div class="wrap">
@@ -953,7 +953,7 @@ function viewChange(fn, dir){
 // get the 3D globe ready in the background once the app is idle, so tapping the map opens it at once
 let globeWarm=false;
 function warmGlobe(){ if(globeWarm || !document.querySelector(".mapbox")) return; globeWarm=true;
-  const go=()=>import("./world3d.js?b=111").then(m=>m.prewarm&&m.prewarm(matchMedia("(prefers-color-scheme: dark)").matches)).catch(()=>{ globeWarm=false });
+  const go=()=>import("./world3d.js?b=112").then(m=>m.prewarm&&m.prewarm(matchMedia("(prefers-color-scheme: dark)").matches)).catch(()=>{ globeWarm=false });
   (window.requestIdleCallback||((f)=>setTimeout(f,1200)))(go,{timeout:4000}) }
 
 /* ---------- Weather where you land, on the take-home card ----------
@@ -1099,15 +1099,15 @@ const SKY=(()=>{
    the reported direction, the cloud layers settle at their heights, and the TAF's change groups wipe across its
    validity, with a gold mark at your landing time. Informational only: not a substitute for the official briefing. */
 // build 91: keep the OSINT feeds fresh for offline use (quiet; only when online, a few seconds after start)
-setTimeout(()=>{ if(navigator.onLine!==false) import("./osint.js?b=111").then(m=>m.refreshSmall()).catch(()=>{}) }, 6000);
+setTimeout(()=>{ if(navigator.onLine!==false) import("./osint.js?b=112").then(m=>m.refreshSmall()).catch(()=>{}) }, 6000);
 // build 93: the Telegram briefs show weather for my next airports; only their ICAO codes go to my relay (no times, flights or roster)
-async function osintStations(){ try{ if(navigator.onLine===false) return; if(!window.PTICAO) await loadScript("tzdata.js?b=111");
+async function osintStations(){ try{ if(navigator.onLine===false) return; if(!window.PTICAO) await loadScript("tzdata.js?b=112");
   const ids=[...new Set(wxStations().map(l=>icaoOf(l.stn)).filter(Boolean))].slice(0,8), key=ids.join(",");
   if(key===localStorage.getItem(LS_KEY+".osst") && Date.now()-(+localStorage.getItem(LS_KEY+".osstT")||0)<6*HR) return;
   const r=await fetch("https://pt-osint.sahilgp6.workers.dev/stations",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({icao:ids})});
   if(r.ok){ localStorage.setItem(LS_KEY+".osst",key); localStorage.setItem(LS_KEY+".osstT",String(Date.now())) } }catch(e){} }
 setTimeout(osintStations, 9000); addEventListener("online",()=>setTimeout(osintStations,3000));
-addEventListener("online",()=>import("./osint.js?b=111").then(m=>m.refreshSmall()).catch(()=>{}));
+addEventListener("online",()=>import("./osint.js?b=112").then(m=>m.refreshSmall()).catch(()=>{}));
 const WXRELAY_DEFAULT="https://pt-wx.sahilgp6.workers.dev";   // your Cloudflare relay (answers only sahilgp6.github.io)
 const wxRelay=()=>{ try{ return localStorage.getItem(LS_KEY+".wxrelay")||WXRELAY_DEFAULT }catch(e){ return WXRELAY_DEFAULT } };
 let MT={at:0, data:{}, busy:false, err:""};
@@ -1118,7 +1118,7 @@ function wxStations(){
   return [...seen.values()];
 }
 async function metarFetch(force){
-  if(!window.PTICAO) await loadScript("tzdata.js?b=111");
+  if(!window.PTICAO) await loadScript("tzdata.js?b=112");
   const relay=wxRelay(), legs=wxStations(), ids=legs.map(l=>icaoOf(l.stn)).filter(Boolean);
   if(!relay){ MT.err="relay"; return }
   if(!ids.length || MT.busy || !navigator.onLine) return;
@@ -1214,7 +1214,7 @@ function wxSheetPaint(animate){
   if(body.dataset.h===html) return; body.dataset.h=html; body.innerHTML=html; if(animate!==false) wxSheetMotion(body);
 }
 async function openWx(){
-  if(!window.PTICAO){ try{ await loadScript("tzdata.js?b=111") }catch(e){} }   // airport codes first, so no card says "no ICAO code"
+  if(!window.PTICAO){ try{ await loadScript("tzdata.js?b=112") }catch(e){} }   // airport codes first, so no card says "no ICAO code"
   $("#sheetBody").dataset.h=""; openSheet({kind:"wx"}); metarFetch(false);
 }
 
@@ -1391,7 +1391,7 @@ function rosterPdfEvents(grid, mode){
   return {evs:kept, skipped:skipped.filter(inMonth)};
 }
 window.__sky={peek:()=>SKY.peek(), legs:()=>wxLegs()};
-window.__rpdf={parse:async (buf,mode)=>{ await loadScript("tzdata.js?b=111"); const g=parseRosterGrid(await pdfGrid(buf)); return {mode:mode||pdfMode(g), ...rosterPdfEvents(g, mode||pdfMode(g)||"utc")} }, grid:async buf=>parseRosterGrid(await pdfGrid(buf))};
+window.__rpdf={parse:async (buf,mode)=>{ await loadScript("tzdata.js?b=112"); const g=parseRosterGrid(await pdfGrid(buf)); return {mode:mode||pdfMode(g), ...rosterPdfEvents(g, mode||pdfMode(g)||"utc")} }, grid:async buf=>parseRosterGrid(await pdfGrid(buf))};
 function rpdfRun(){ const {evs, skipped}=rosterPdfEvents(rpdf.grid, rpdf.mode||"utc"); rpdf.evs=evs; rpdf.skipped=skipped }
 async function readRosterPdf(file){
   rpdfBusy="Reading "+file.name+"…"; rpdf=null; render();
@@ -1399,7 +1399,7 @@ async function readRosterPdf(file){
     const grid=parseRosterGrid(await pdfGrid(await file.arrayBuffer()));
     rpdfBusy="";
     if(grid.year==null || !grid.days.length){ showBanner("That PDF does not look like a crew app monthly roster. Nothing was saved."); render(); return }
-    if(!window.PTTZ) await loadScript("tzdata.js?b=111");
+    if(!window.PTTZ) await loadScript("tzdata.js?b=112");
     rpdf={name:file.name, label:ymLabel(grid.year+"-"+String(grid.month+1).padStart(2,"0")), grid, mode:pdfMode(grid)};
     rpdfRun();
   }catch(e){ rpdfBusy=""; showBanner(e&&e.message==="load"?"The PDF reader could not be fetched. Connect to the internet once and try again.":"Could not read that PDF. Nothing was saved.") }
@@ -2239,12 +2239,15 @@ function ptToast(m){ let t=document.getElementById("pttoast"); if(!t){ t=documen
   t.textContent=m; t.className="on"; clearTimeout(t._h); t._h=setTimeout(()=>{ t.className="" }, 4200) }
 function ptFeedPdf(input, blob, name){ try{ const f=new File([blob], name||"pasted.pdf", {type:"application/pdf"}), dt=new DataTransfer(); dt.items.add(f); input.files=dt.files;
     input.dispatchEvent(new Event("change", {bubbles:true})); return true }catch(e){ ptToast("This phone can't take a pasted file here. Use Choose instead."); return false } }
+// build 112: a PDF copied as base64 text (iOS Shortcut: Base64 Encode, then Copy to Clipboard) is turned back into the PDF
+function b64Pdf(t){ t=String(t||"").replace(/\s+/g,""); if(!/^JVBERi0/.test(t)) return null; try{ const bin=atob(t), u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); return new Blob([u],{type:"application/pdf"}) }catch(e){ return null } }
 const isPdf=async b=>{ try{ const h=new Uint8Array(await b.slice(0,5).arrayBuffer()); return String.fromCharCode(...h)==="%PDF-" }catch(e){ return false } };
 async function ptPastePdf(input){
   if(!input) return; if(!navigator.clipboard||!navigator.clipboard.read){ ptToast("Pasting files isn't supported in this browser. Use Choose instead."); return }
   let blob=null, seen=[];
   try{ for(const it of await navigator.clipboard.read()){ seen.push(...it.types);
       for(const ty of it.types) if(/pdf/i.test(ty)){ blob=await it.getType(ty); break }
+      if(!blob&&it.types.includes("text/plain")){ try{ blob=b64Pdf(await (await it.getType("text/plain")).text()) }catch(e){} }
       if(!blob) for(const ty of it.types){ if(/^text\//.test(ty)) continue; const b=await it.getType(ty); if(await isPdf(b)){ blob=b; break } }
       if(blob) break } }
   catch(e){ if(e&&e.name==="NotAllowedError"){ ptToast("Paste was not allowed. Tap Paste PDF, then tap Paste in the bubble."); return } }
@@ -2260,9 +2263,14 @@ function ptPasteBox(input, seen){ let o=document.getElementById("ptpaste"); if(o
   box.addEventListener("paste", async e=>{ e.preventDefault(); e.stopPropagation(); const cd=e.clipboardData;
     let f=[...((cd&&cd.files)||[])].find(f=>/pdf/i.test(f.type)||/\.pdf$/i.test(f.name||""));
     if(!f&&cd&&cd.items) for(const it of cd.items){ if(it.kind!=="file") continue; const g=it.getAsFile(); if(g&&(/pdf/i.test(g.type)||await isPdf(g))){ f=g; break } }
+    if(!f&&cd){ const b=b64Pdf(cd.getData("text/plain")); if(b) f=new File([b],"pasted.pdf",{type:"application/pdf"}) }
     if(f){ done(); ptFeedPdf(input, f, f.name||"pasted.pdf"); return }
     const types=cd?[...cd.types].join(", "):"nothing";
-    o.querySelector(".ptp-note").textContent="That paste had no PDF file (it held: "+types+"). In Files, long-press the PDF and tap Copy, then paste here."; box.textContent="" });
+    o.querySelector(".ptp-note").textContent="iPhone passed no file (it held: "+(types||"nothing")+"). Use the PDF to Clipboard shortcut, then tap Paste PDF again."; box.textContent="" });
+  box.addEventListener("beforeinput", async e=>{ const dt=e.dataTransfer; if(!dt) return; const f=[...(dt.files||[])].find(f=>/pdf/i.test(f.type)||/\.pdf$/i.test(f.name||""));
+    if(f){ e.preventDefault(); done(); ptFeedPdf(input, f, f.name||"pasted.pdf") } });
+  new MutationObserver(async ()=>{ for(const el of box.querySelectorAll("img,object,embed,attachment,[src]")){ const u=el.getAttribute("src")||el.getAttribute("data"); if(!u) continue;
+      try{ const b=await (await fetch(u)).blob(); if(await isPdf(b)){ done(); ptFeedPdf(input, b); return } }catch(e){} } }).observe(box,{childList:true,subtree:true});
   setTimeout(()=>box.focus(), 50);
 }
 window.ptPastePdf=ptPastePdf;
@@ -2668,7 +2676,7 @@ function mapCtx(view, month){ return {apx:APX||new Map(), base:(profile.base||"B
   pdfLib:async()=>{ if(!window.pdfjsLib) await loadScript("../pdfjs/pdf.min.js"); const lib=window.pdfjsLib; lib.GlobalWorkerOptions.workerSrc="../pdfjs/pdf.worker.min.js"; return lib }} }
 function openBrief(){
   if(briefOpen) return; briefOpen=true; apMap();
-  import("./brief.js?b=111").then(m=>m.openBriefMap(mapCtx("brief", monthMapData())))
+  import("./brief.js?b=112").then(m=>m.openBriefMap(mapCtx("brief", monthMapData())))
     .catch(e=>{ briefOpen=false; showBanner("The map could not open: "+(e&&e.message||e)) });
 }
 function openWorld(){
@@ -2677,7 +2685,7 @@ function openWorld(){
   if(briefOpen) return; briefOpen=true;
   const kk=calc(cur), flown=new Set(d.sectors.filter(x=>x.date).map(x=>+x.date.slice(8,10)));
   const ld=globeLoader({label:ymLabel(cur), ym:cur, routes:seen.size, apts:stns.size, mins:kk.totMin||0, flown});
-  import("./brief.js?b=111").then(m=>ld.quiet.then(()=>ld.cancelled?null:m.openBriefMap(mapCtx("month", monthMapData()))))
+  import("./brief.js?b=112").then(m=>ld.quiet.then(()=>ld.cancelled?null:m.openBriefMap(mapCtx("month", monthMapData()))))
     .then(g=>{ if(!g) briefOpen=false; ld.done() })
     .catch(()=>{ briefOpen=false; ld.done(); openGlobeOld() });
 }
@@ -2693,7 +2701,7 @@ function openGlobeOld(){   // the build 64 globe, used only if the map cannot st
     stations:[...stns.keys()].map(k=>({code:k, ...APX.get(k), home:k===base, abroad:!IN_AIRPORTS.has(k)})),
     bubble:bubbleHTML, onClose:()=>{ globe=null } };
   const kk=calc(cur), flown=new Set(d.sectors.filter(x=>x.date).map(x=>+x.date.slice(8,10)));
-  import("./world3d.js?b=111").then(m=>m.openGlobe(data)).then(g=>{ if(!g) return; globe=g; window.__globe=g; armHaptics(g.wrap) }).catch(()=>openWorld2D());
+  import("./world3d.js?b=112").then(m=>m.openGlobe(data)).then(g=>{ if(!g) return; globe=g; window.__globe=g; armHaptics(g.wrap) }).catch(()=>openWorld2D());
 }
 /* Loading screen for the globe: an eight-second motion piece, played in full on every tap.
    1 a glass bar tilts in and "Plotting November" types out (Corinthia); the gold button is pressed
@@ -2967,7 +2975,7 @@ function qualsAlert(){ try{ const q=qualsData(), w=q.warn, ahead=trainingAhead()
 
 let qIcaoLoad=false;
 function viewQuals(){
-  if(!window.PTICAO && !qIcaoLoad){ qIcaoLoad=true; loadScript("tzdata.js?b=111").then(()=>{ if(tab==="quals") render() }).catch(()=>{}) }
+  if(!window.PTICAO && !qIcaoLoad){ qIcaoLoad=true; loadScript("tzdata.js?b=112").then(()=>{ if(tab==="quals") render() }).catch(()=>{}) }
   const q=qualsData(), w=q.warn, r=recency(), ar=aeroRows(), ahead=trainingAhead(), its=q.items.map(i=>itemState(i,ahead,w));
   // due soon: everything amber or red, soonest first
   const due=[];
@@ -3761,7 +3769,7 @@ function cardPaint(keepScroll){ requestAnimationFrame(dcGrowAll); const el=docum
   el.innerHTML=cardHTML(); if(keepScroll){ const s2=el.querySelector(".dc-scroll"); if(s2) s2.scrollTop=y } cardSpy() }
 async function openCard(id, from){
   const s=findSector(id); if(!s) return;
-  if(!window.PTICAO){ try{ await loadScript("tzdata.js?b=111") }catch(e){} }
+  if(!window.PTICAO){ try{ await loadScript("tzdata.js?b=112") }catch(e){} }
   dcard={s, key:cardKey(s), from};
   let el=document.getElementById("dcard"); if(!el){ el=document.createElement("div"); el.id="dcard"; el.setAttribute("role","dialog"); el.setAttribute("aria-label","Pilot's data card"); document.body.appendChild(el) }
   el.innerHTML=cardHTML(); el.hidden=false; document.documentElement.classList.add("sheet-open"); cardSpySet(PHASES[0][0]);
@@ -4099,7 +4107,7 @@ document.addEventListener("click", e=>{
     dutyDay=t.dataset.dday; if(t.dataset.go){ tab="duty"; try{localStorage.setItem(LS_KEY+".tab",tab)}catch(_){} } render(); if(t.dataset.go) toTop();
     if(cellR && window.PTMotion&&PTMotion.ready()){ const c=document.querySelector("#view .daynav ~ section.card"); if(c) PTMotion.fromCell(cellR,c) }
     return }
-  if(t.dataset.tab==="osint"){ import("./osint.js?b=111").then(m=>m.openOsint()).catch(()=>{}); return }   // build 91: full-screen OSINT, the tab you were on stays
+  if(t.dataset.tab==="osint"){ import("./osint.js?b=112").then(m=>m.openOsint()).catch(()=>{}); return }   // build 91: full-screen OSINT, the tab you were on stays
   if(t.dataset.tab){ bannerMsg=""; tab=t.dataset.tab; try{localStorage.setItem(LS_KEY+".tab",tab)}catch(_){};
     viewChange(()=>render(),"tab"); return }
   if(t.dataset.go){ tab=t.dataset.go; render(); return }
