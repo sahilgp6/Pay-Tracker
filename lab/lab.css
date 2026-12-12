@@ -989,3 +989,8 @@ html.sheet-open #isl,html.sheet-open #islb{opacity:0!important;pointer-events:no
 #ptpaste .ptp-card{background:var(--card,#fbfaf6);color:var(--ink,#1c2230);border-radius:18px;padding:18px;width:min(92vw,380px);display:grid;gap:12px}
 #ptpaste .ptp-box{min-height:110px;border:2px dashed var(--pline,#c9c3b4);border-radius:14px;padding:14px;color:var(--pl,#6a7180);font-size:15px;outline:none;-webkit-user-select:text;user-select:text}
 #ptpaste .ptp-note{font-size:13px;color:var(--pl,#6a7180);margin:0}
+/* build 113: the two pills stack, each on one line */
+.bmpills{flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:6px}
+.bmpills .bmpill{white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.bm .bmclock{max-width:100%;display:flex;flex-wrap:nowrap}
+.bm .bmclock .flap{flex-wrap:nowrap}

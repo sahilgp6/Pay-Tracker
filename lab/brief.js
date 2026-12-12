@@ -6,8 +6,8 @@
    airports, NIL ones included) and leaves the rest; NOTAMs drop off when they expire. Read on the phone and kept only in
    this phone's storage, never in backups. "Offline" saves the map along the route so it works with no signal.
    Map data: OpenFreeMap, OpenMapTiles, OpenStreetMap contributors. Runways: OurAirports. */
-import { parseBriefing, activeAt, wxCat, locKey, obsTime, textLimits } from "./briefparse.js?b=112";
-import { RWY, ICAO } from "./rwydata.js?b=112";
+import { parseBriefing, activeAt, wxCat, locKey, obsTime, textLimits } from "./briefparse.js?b=113";
+import { RWY, ICAO } from "./rwydata.js?b=113";
 
 const HOST = "https://tiles.openfreemap.org", PHOST = "ptc://tiles.openfreemap.org", STYLES = {light:HOST + "/styles/liberty", dark:HOST + "/styles/dark"};
 const MCACHE = "pt-map-v1", BCACHE = "pt-brief-v1", BKEY = "./briefing.json", DLKEY = "pt.mapdl", PREFKEY = "pt.bmprefs";
@@ -152,7 +152,11 @@ function markMine(B, routePts, apts, keep){
 
 /* ---------- where a planned flight is at a time: off blocks at STD, airborne after the taxi time, along the route by each
    waypoint's elapsed time, on the ground at the destination until STA ---------- */
+// build 113: when the data card has an actual off-blocks time (ATD or C/O) for this sector, the whole flight runs from it
+function actualise(f){ if(!f || !f.std || f._act) return f; const a = window.ptActualOff ? window.ptActualOff(f.std, f.dep, f.dest) : null;
+  return a ? Object.assign({}, f, {std:a, sta:f.sta ? f.sta + (a - f.std) : null, _act:true, _std:f.std}) : f }
 function flightAt(f, t){
+  f = actualise(f);
   if(!f || !f.std || !f.route || f.route.length < 2) return null;
   const R = f.route, ct = R.map(p => p.ctm);
   for(let i = 1; i < ct.length; i++) if(ct[i] == null){ let j = i; while(j < ct.length && ct[j] == null) j++; const a = ct[i - 1] || 0, b = j < ct.length ? ct[j] : a; for(let k = i; k < j; k++) ct[k] = a + (b - a) * (k - i + 1) / (j - i + 1); i = j }
@@ -329,7 +333,7 @@ export async function openBriefMap(ctx){
   let overviewZoom = 4;
   async function startJets(){
     if(!M || closed) return; if(jets){ jets.run(); return }
-    let THREE, build737; try{ THREE = await import("./vendor/three/three.module.min.js"); ({build737} = await import("./jet737.js?b=112")) }catch(e){ return }
+    let THREE, build737; try{ THREE = await import("./vendor/three/three.module.min.js"); ({build737} = await import("./jet737.js?b=113")) }catch(e){ return }
     if(closed) return;
     const cv = document.createElement("canvas"); cv.className = "bmjets"; map.getCanvasContainer().insertBefore(cv, map.getCanvas().nextSibling);
     let R; try{ R = new THREE.WebGLRenderer({canvas:cv, alpha:true, antialias:true}) }catch(e){ cv.remove(); return }
@@ -609,7 +613,7 @@ export async function openBriefMap(ctx){
     const next = B.flights.find(f => f.std && f.std > now && f.std - now < 18 * 36e5);
     return (on || next || B.flights.find(f => f.key === B.key) || B.flights[B.flights.length - 1]).key }
   function secs(){ const el = $(o, ".bmsecs"), F = B && B.flights || []; el.hidden = F.length < 2; o.classList.toggle("hassecs", F.length > 1);
-    el.innerHTML = F.map((f, i) => `<div role="tab" tabindex="0" class="bmsec${f.key === selKey ? " on" : ""}" data-bmsec="${esc(f.key)}" aria-selected="${f.key === selKey}"><b>${i + 1}</b> ${esc(secLbl(f))}${f.std ? ` <small>${hhmm(f.std)}</small>` : ""}${f.key === selKey ? `<span class="bmsecx" role="button" tabindex="0" data-bmdel="${esc(f.key)}" aria-label="Remove this flight plan">✕</span>` : ""}</div>`).join("") }
+    el.innerHTML = F.map((f, i) => `<div role="tab" tabindex="0" class="bmsec${f.key === selKey ? " on" : ""}" data-bmsec="${esc(f.key)}" aria-selected="${f.key === selKey}"><b>${i + 1}</b> ${esc(secLbl(f))}${f.std ? (a => ` <small>${hhmm(a.std)}${a._act ? " ATD" : ""}</small>`)(actualise(f)) : ""}${f.key === selKey ? `<span class="bmsecx" role="button" tabindex="0" data-bmdel="${esc(f.key)}" aria-label="Remove this flight plan">✕</span>` : ""}</div>`).join("") }
   // build 110: remove one flight plan, and choose whether its airports' weather and NOTAMs go too (shared airports stay)
   function delHtml(key){ const f = (B.flights || []).find(x => x.key === key); if(!f) return "";
     const others = (B.flights || []).filter(x => x.key !== key), used = new Set(others.flatMap(x => [x.dep, x.dest, ...(x.altn || [])]));
@@ -702,13 +706,14 @@ export async function openBriefMap(ctx){
     for(const p of B.route){ const R = B.winds[p.n] || []; if(!R.length) continue;
       const W = R.reduce((b, w) => Math.abs(w.fl - prefs.wind) < Math.abs(b.fl - prefs.wind) ? w : b, R[0]); if(Math.abs(W.fl - prefs.wind) > 40) continue;   // nearest level in this waypoint's table
       const e = document.createElement("div"); e.className = "bmwind";
-      e.innerHTML = `<svg viewBox="-10 -10 20 20" style="transform:rotate(${(W.dir + 180) % 360}deg)"><path d="M0 8V-7M-4-3 0-8 4-3"/></svg><span>${String(W.dir).padStart(3, "0")}/${W.kt} ${W.t < 0 ? "M" + (-W.t) : "P" + W.t}</span>`; if(W.fl !== prefs.wind) e.classList.add("near");   // nearest level in this waypoint's table: shown a little dimmer
-      windM.push(new lib.Marker({element:e, anchor:"right", offset:[-8, 0]}).setLngLat([p.lon, p.lat]).addTo(map)) } }
+      e.dataset.dir = W.dir; e.innerHTML = `<svg viewBox="-10 -10 20 20" style="transform:rotate(${((W.dir + 180 - map.getBearing()) % 360 + 360) % 360}deg)"><path d="M0 8V-7M-4-3 0-8 4-3"/></svg><span>${String(W.dir).padStart(3, "0")}/${W.kt} ${W.t < 0 ? "M" + (-W.t) : "P" + W.t}</span>`; if(W.fl !== prefs.wind) e.classList.add("near");   // nearest level in this waypoint's table: shown a little dimmer
+      windM.push(new lib.Marker({element:e, anchor:"right", offset:[-8, 0]}).setLngLat([p.lon, p.lat]).addTo(map)) }
+    if(!map._windRot){ map._windRot = 1; map.on("rotate", () => { const br = map.getBearing(); windM.forEach(m => { const el = m.getElement(), sv = el.querySelector("svg"); if(sv && el.dataset.dir != null) sv.style.transform = `rotate(${((+el.dataset.dir + 180 - br) % 360 + 360) % 360}deg)` }) }) } }   // build 113: arrows stay true to north as the map turns
 
   /* ---------- time ---------- */
   // the time bar covers your flying day: an hour before the first departure to an hour after the last arrival of the
   // selected sector's day; with no flight plan, from an hour ago to twelve hours ahead
-  function range(){ const F = B && B.flights || [], sel = F.find(f => f.key === selKey), D = F.filter(f => f.std && (!sel || f.date === sel.date));
+  function range(){ const F = (B && B.flights || []).map(actualise), sel = F.find(f => f.key === selKey), D = F.filter(f => f.std && (!sel || f.date === sel.date));
     if(D.length){ const a = Math.min(...D.map(f => f.std)) - 36e5, b = Math.max(...D.map(f => f.sta || f.std + 3 * 36e5)) + 36e5; return [a - a % 6e5, b] }
     const now = Date.now(), s0 = now - 36e5 - now % 6e5; return [s0, s0 + 13 * 36e5] }
   function paintTime(init){
