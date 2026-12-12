@@ -1,6 +1,6 @@
 /* LAB bar: marks this as the test copy, switches the look, and copies your real data in (read-only on the real copy). */
 (function(){
-  const BUILD=113;
+  const BUILD=114;
   const LOOK="crewpaylog.lab.look", REAL="crewpaylog.v1", LAB="crewpaylog.lab.v1";
   const get=k=>{ try{ return localStorage.getItem(k) }catch(e){ return null } };
   const set=(k,v)=>{ try{ localStorage.setItem(k,v); return true }catch(e){ return false } };
@@ -24,7 +24,7 @@
       }
     });
   }
-  if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",bar); else bar();
+  // build 114: the lab is my everyday app now, so the LAB COPY bar is no longer shown (bar() kept, unused)
   // Safari can keep showing an old copy of the lab. Ask the server which build is current and jump to it if this one is behind.
   const check=()=>fetch("lab.js?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.text():"").then(t=>{
     const m=t.match(/const BUILD=(\d+)/); if(m && +m[1]>BUILD) location.replace(location.pathname+"?b="+m[1]+location.hash) }).catch(()=>{});
