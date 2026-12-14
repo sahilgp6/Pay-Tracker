@@ -3,7 +3,8 @@
 // there is no signal, so the lab and its briefing map open in the air. Map tiles are saved separately by the map
 // itself. Your data is never cached here: it lives in the browser's local storage on your device.
 
-const CACHE = 'pay-tracker-lab-v6';
+const BUILD = 121;                                    // set by tools/lab-offline.py from lab.js, so every build installs afresh
+const CACHE = 'pay-tracker-lab-v7-b' + BUILD;
 const SCOPE = self.registration.scope;               // .../lab/
 const ROOT = new URL('../', SCOPE).href;              // .../ (for the shared PDF reader)
 const PRECACHE = [
@@ -58,10 +59,15 @@ const PRECACHE = [
   'pdfjs/pdf.worker.min.js',
 ].map(p => ROOT + p));
 
+// One saved copy per file, under its address without ?b=…, so the newest download always replaces the older one.
+const key = u => { const x = new URL(u, SCOPE); x.search = ''; x.hash = ''; return x.href; };
+
 self.addEventListener('install', event => {
   self.skipWaiting();
+  // fetch every file fresh; if one cannot be fetched, keep the copy saved by the previous build so nothing goes missing offline
   event.waitUntil(caches.open(CACHE).then(c => Promise.all(PRECACHE.map(u =>
-    fetch(u, {cache: 'no-cache'}).then(r => r.ok ? c.put(u, r) : null).catch(() => null)))));
+    fetch(u, {cache: 'no-cache'}).then(r => { if(!r.ok) throw 0; return c.put(key(u), r) })
+      .catch(() => caches.match(key(u), {ignoreSearch: true}).then(old => old ? c.put(key(u), old) : null).catch(() => null))))));
 });
 
 self.addEventListener('activate', event => {
@@ -74,9 +80,9 @@ self.addEventListener('fetch', event => {
   const req = event.request;
   if(req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
   event.respondWith(fetch(req).then(res => {
-    if(res.ok){ const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)) }
+    if(res.ok && res.type === 'basic'){ const copy = res.clone(); event.waitUntil(caches.open(CACHE).then(c => c.put(key(req.url), copy)).catch(() => {})) }
     return res;
-  }).catch(() => caches.match(req, {ignoreSearch: true}).then(hit => {
+  }).catch(() => caches.open(CACHE).then(c => c.match(key(req.url))).then(hit => hit || caches.match(req, {ignoreSearch: true})).then(hit => {
     if(hit) return hit;
     if(req.mode === 'navigate') return caches.match(SCOPE + 'index.html').then(f => f || caches.match(SCOPE));
     return Response.error();
