@@ -458,7 +458,7 @@ function copies(root) {
 
 /* ---------- 9. Search ---------- */
 function searchLog(q) {
-  const p = PT(); if (!p) return [];
+  const p = PT(); if (!p || typeof q !== 'string') return [];
   q = q.trim().toUpperCase(); if (!q) return [];
   const out = [];
   const ms = p.months();
@@ -476,8 +476,9 @@ function searches(root) {
       const s = mk('hw-search', { live: true, open: true, key: 'Search', caps: 'characters', placeholder: 'flight, station, date…' }, 'hw-search hw-logsearch');
       s.setAttribute('aria-label', 'Search your flights');
       s.dataset.hw = '1';
-      s.addEventListener('input', (e) => { const n = searchLog(e.detail.query).length; s.setMeta(e.detail.query ? `${n} sector${n === 1 ? '' : 's'} · ↵ to list` : 'flight, station, date…', n > 0); });
+      s.addEventListener('input', (e) => { if (!e.detail || typeof e.detail.query !== 'string') return; const n = searchLog(e.detail.query).length; s.setMeta(e.detail.query ? `${n} sector${n === 1 ? '' : 's'} · ↵ to list` : 'flight, station, date…', n > 0); });
       s.addEventListener('search', (e) => {
+        if (!e.detail || typeof e.detail.query !== 'string') return;
         const res = searchLog(e.detail.query);
         const ul = document.createElement('ul'); ul.className = 'hw-res';
         ul.innerHTML = res.slice(0, 60).map((r, i) => `<li><button type="button" data-i="${i}"><span>${esc(r.s.date || '')} · ${esc(r.s.flt || '')} ${esc(r.s.from || '')}–${esc(r.s.to || '')}</span><small>${esc(p.ymLabel(r.ym))}</small></button></li>`).join('') || '<li><p>No sectors match.</p></li>';
@@ -491,8 +492,9 @@ function searches(root) {
   if (qa && qi && qb && mark(qa)) {
     const s = mk('hw-search', { live: true, open: true, key: 'Search', placeholder: 'ICAO to track…' }, 'hw-search');
     s.setAttribute('aria-label', 'Add an aerodrome by ICAO code');
-    s.addEventListener('input', (e) => { const q = e.detail.query.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); s.setMeta(q.length === 4 ? `↵ to track ${q}` : 'type the 4-letter code', q.length === 4); });
+    s.addEventListener('input', (e) => { if (!e.detail || typeof e.detail.query !== 'string') return; const q = e.detail.query.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); s.setMeta(q.length === 4 ? `↵ to track ${q}` : 'type the 4-letter code', q.length === 4); });
     s.addEventListener('search', (e) => {
+      if (!e.detail || typeof e.detail.query !== 'string') return;
       const q = e.detail.query.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); if (q.length !== 4) return;
       const inp = document.getElementById('qAeroNew'), btn = document.getElementById('qAeroAdd'); if (!inp || !btn) return;
       inp.value = q; fire(inp, 'input'); appClick(btn);

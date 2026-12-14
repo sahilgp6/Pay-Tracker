@@ -601,6 +601,7 @@ export class HardwareStageBase extends HTMLElement {
     sw.type = 'checkbox'; sw.setAttribute('switch', ''); sw.tabIndex = -1; sw.setAttribute('aria-hidden', 'true');
     sw.className = 'hw-hsw';
     this.shadowRoot.appendChild(sw);
+    ['input', 'change', 'click'].forEach((k) => sw.addEventListener(k, (e) => { if (k !== 'click') e.stopPropagation(); }));
     const pass = (e) => {
       sw.style.pointerEvents = 'none';
       let t = null;
@@ -2822,7 +2823,9 @@ class HwSearch extends HardwareStageBase {
     this.shadowRoot.appendChild(inp);
     this._inp = inp; this.query = '';
     if (fixed) { this.open = true; this.expSpr.snap(1); this.kick(); }
-    inp.addEventListener('input', () => { this.query = inp.value; if (this.query.length > this._lastCharCount) foley.detentTick(this.query.length); this._lastCharCount = this.query.length; this.ran = false; this.emit('input', { query: this.query }); this.kick(); });
+    inp.addEventListener('input', (e) => {
+      e.stopPropagation();   // the box's own input event must not reach the page as if it were ours
+      this.query = inp.value; if (this.query.length > this._lastCharCount) foley.detentTick(this.query.length); this._lastCharCount = this.query.length; this.ran = false; this.emit('input', { query: this.query }); this.kick(); });
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); this._submitQuery(); } else if (e.key === 'Escape') { e.preventDefault(); this.reset(); } e.stopPropagation(); });
   }
 
@@ -2842,6 +2845,7 @@ class HwSearch extends HardwareStageBase {
   }
 
   _toggleOpen() {
+    if (this.hasAttribute('open') && this.open) { if (this._inp) this._inp.focus(); return; }   // the always-open bar never folds away
     this.open = !this.open;
     this.expSpr.target = this.open ? 1 : 0;
     foley.latchSlide();
