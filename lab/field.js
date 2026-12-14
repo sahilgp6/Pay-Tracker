@@ -19,7 +19,7 @@ let foley = null;
 /* ---------- styles ---------- */
 const css = `
 .hw-hid{display:none!important}
-.hw-delay{padding:40px 14px 12px}
+.hw-delay{padding:30px 14px;display:flex;justify-content:center;align-items:center}
 #hwFade{position:fixed;inset:0;z-index:2147483000;background:#090b10;opacity:0;pointer-events:none;transition:opacity .36s cubic-bezier(.4,0,.2,1)}
 #hwFade.on{opacity:1;pointer-events:auto}
 .hw-delay .hw-dl{width:100%;max-width:360px;aspect-ratio:316/114;margin:0 auto;display:block;overflow:visible}
