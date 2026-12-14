@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ironclad</title>
+<link rel="stylesheet" href="../fonts/silkscreen.css">
+<link rel="stylesheet" href="../engine/pw.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+<a class="back" href="../index.html">&larr; ALL GAMES</a>
+<script src="../engine/engine.js"></script>
+<script>
+// IRONCLAD: a main battle tank in a desert of dunes, mesas and oases.
+const SEA = 6;
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+PW.start({
+  id: 'tank', title: 'IRONCLAD', accent: '#e8a43a', seed: 23, kind: 'ground',
+  sea: SEA, waterDepth: 5, foamDepth: .6, foam: '#e8f1e0',
+  water: ['#6cc9bd', '#47a8ad', '#33889c', '#286c86'],
+  terrain(x, y, n) {
+    const dune = n.ridged(x, y, 24, 3) * 4.5 + n.fbm(x, y, 8, 3) * 6;
+    const m = n.fbm(x + 500, y + 200, 6, 5);
+    const mesa = smooth(.6, .63, m) * (18 + Math.floor(n.fbm(x, y, 12, 2) * 3) * 4);
+    const oasis = smooth(.34, .28, n.fbm(x + 90, y + 700, 7, 4)) * 12;
+    return 9 + dune + mesa - oasis;
+  },
+  paint(p, o) {
+    const e = p.h - SEA, d = p.noise.fbm(p.x, p.y, 64, 2), m = p.noise.fbm(p.x + 500, p.y + 200, 6, 5);
+    let c;
+    if (e < 1.2) c = d > .5 ? [150, 168, 82] : [124, 150, 66];                      // oasis grass
+    else if (e < 2.4 && d + p.b * .2 > .6) c = [96, 132, 58];                        // palms / scrub
+    else if (m > .6) {                                                               // mesa
+      if (p.slope > 3) { const band = Math.floor(p.h / 2.5) % 3; c = [[182, 98, 62], [158, 82, 54], [204, 126, 78]][band]; }
+      else c = d > .5 ? [214, 150, 96] : [198, 136, 86];
+    }
+    else if (d + p.b * .12 > .63) c = [236, 200, 136];
+    else c = p.noise.fbm(p.x, p.y, 200, 1) > .82 ? [132, 116, 74] : [224, 182, 118];
+    o[0] = c[0]; o[1] = c[1]; o[2] = c[2];
+  },
+  shadeK: .16,
+  sky: [[0, '#f4dcb2'], [.2, '#e6caa2'], [.55, '#a9c3d8'], [1, '#5f92c6']],
+  fog: '#efd6ae', far: 640, fogStart: .25,
+  clouds: { cover: .16, cells: 12, alt: 70 }, topClouds: false, topCloudScale: 3, wind: [3, 1],
+  speed: 15, turn: 1.25, topScale: .28, bow: 4,
+  sprites: { top: '../assets/tank_top.png', back: '../assets/tank_back.png', enemy: '../assets/tank_enemy.png', cockpit: '../assets/tank_cockpit.png' },
+  topOutline: '#20160c', topSize: 30, backSize: 96, backAnchor: .62, chase: [15, 6.5], chaseTilt: .22, eye: 3.2, eyeTilt: .15,
+  scorch: '#3a2a1e', track: '#9e7c50', dust: 'rgba(214,182,124,A)',
+  weapon: { type: 'shell', sound: 'shell', reload: .9, speed: 150, range: 260, dmg: 3, grav: 20, color: '#ffe08a', assist: .3, muzzleZ: 2.6 },
+  enemy: { kind: 'ground', count: 6, speed: 6, hp: 6, size: 7.5, topSize: 26, layers: 4, reload: 2.8, range: 190, shotSpeed: 110, dmg: 9, radius: 6, lift: .4 },
+  hitR: 5, markColor: '#ff5a3a',
+  killWords: ['TARGET DESTROYED', 'KILL CONFIRMED', 'ON THE WAY', 'GOOD EFFECT'],
+  cockpit: {
+    window: [20, 170, 765, 220], style: 'tank', speedMul: 3.6, altMul: 10, spdLabel: 'KMH', altLabel: 'ELV', hud: '#ffd46a',
+    instruments: [
+      { type: 'needle', at: [265, 540, 52], v: 'speed' },
+      { type: 'radar', at: [383, 468, 106, 108] },
+      { type: 'data', at: [527, 468, 106, 108] },
+    ],
+  },
+  hints: [
+    'MOVE TO DRIVE · HOLD TO FIRE THE MAIN GUN · SHIFT TO SPRINT · SPACE FOR CHASE VIEW',
+    'POINT TO TURN · HOLD TO FIRE · S TO REVERSE · SHIFT TO SPRINT · SPACE FOR THE GUNNER SIGHT',
+    'POINT TO TURN · HOLD TO FIRE · S TO REVERSE · SPACE FOR OVERHEAD',
+  ],
+});
+</script>
+</body>
+</html>

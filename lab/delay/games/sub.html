@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Icefall</title>
+<link rel="stylesheet" href="../fonts/silkscreen.css">
+<link rel="stylesheet" href="../engine/pw.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+<a class="back" href="../index.html">&larr; ALL GAMES</a>
+<script src="../engine/engine.js"></script>
+<script>
+// ICEFALL: an attack submarine hunting supply ships through Arctic ice under the aurora.
+const SEA = 20;
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+PW.start({
+  id: 'sub', title: 'ICEFALL', accent: '#7fe6ff', seed: 64, kind: 'sub',
+  sea: SEA, waterDepth: 18, foamDepth: 1.2, foam: '#d8eefa',
+  water: ['#3d7aa0', '#2a5f86', '#1f4b70', '#1a3d5e', '#16324f', '#122843'],
+  terrain(x, y, n) {
+    const big = n.fbm(x + 400, y, 3, 5);
+    if (big > .64) return SEA + 1 + Math.pow(smooth(.64, .8, big), 1.4) * 55 + n.ridged(x, y, 32, 3) * 6;  // glacier coast
+    const f = n.fbm(x, y, 12, 4);
+    const crack = Math.abs(n.fbm(x + 50, y + 90, 24, 2) - .5) < .02;
+    if (f > .57 && !crack) {
+      const berg = n.ridged(x, y, 20, 3);
+      return SEA + .9 + (berg > .9 ? (berg - .9) * 110 : 0);                                         // floes and bergs
+    }
+    return SEA - 4 - (1 - f) * 16;
+  },
+  paint(p, o) {
+    const e = p.h - SEA, d = p.noise.fbm(p.x, p.y, 64, 2);
+    let c;
+    if (e < 2.5) c = d + p.b * .15 > .55 ? [236, 246, 252] : [212, 232, 246];
+    else if (p.slope > 6) c = d > .5 ? [140, 196, 228] : [104, 166, 210];
+    else if (e > 30 && p.slope > 3) c = [96, 104, 120];
+    else c = d > .5 ? [244, 250, 255] : [222, 236, 248];
+    o[0] = c[0]; o[1] = c[1]; o[2] = c[2];
+  },
+  shadeK: .14,
+  sky: [[0, '#3a5677'], [.25, '#24375a'], [.6, '#16223f'], [1, '#090f22']],
+  fog: '#2f4a6a', far: 820, fogStart: .25, stars: true, aurora: true,
+  clouds: { cover: .14, cells: 12, alt: 70, colors: ['#c8d6ea', '#a6bad8', '#7d93b8', '#5a6e94'] },
+  topClouds: false, topCloudScale: 3, wind: [2, 1],
+  speed: 13, turn: .6, topScale: .3, bow: 10, stern: 10, minDepth: 2.2, swell: .04,
+  sprites: { top: '../assets/sub_top.png', back: '../assets/sub_back.png', enemy: '../assets/sub_enemy.png', cockpit: '../assets/sub_cockpit.png' },
+  topOutline: '#d6ecff', topSize: 22, backSize: 70, backAnchor: .72, chase: [30, 10], chaseTilt: .2, eye: 2.5,
+  weapon: { type: 'torpedo', sound: 'torpedo', reload: 1.1, speed: 48, range: 300, dmg: 6, color: '#bff2ff', assist: .45 },
+  enemy: { kind: 'sea', count: 5, speed: 6, hp: 6, size: 13, topSize: 22, layers: 4, reload: 2.6, range: 200, shotSpeed: 90, dmg: 8, radius: 10, lift: .8 },
+  hitR: 8, markColor: '#ff6a5a',
+  killWords: ['SHIP SUNK', 'TORPEDO HIT', 'SHE IS GOING DOWN', 'CONFIRMED'],
+  cockpit: {
+    hy: .5,
+    window: [75, 115, 650, 650], style: 'scope', hud: '#ff7a5a',
+    instruments: [
+      { type: 'radar', at: [24, 18, 110, 70] },
+      { type: 'data', at: [658, 18, 118, 70] },
+    ],
+  },
+  hints: [
+    'MOVE TO STEER · HOLD TO FIRE TORPEDOES · C TO DIVE AND HIDE · SPACE FOR CHASE VIEW',
+    'POINT TO STEER · HOLD TO FIRE · C TO DIVE · S TO SLOW · SPACE FOR THE PERISCOPE',
+    'POINT TO STEER · HOLD TO FIRE · C TO DIVE · SPACE FOR OVERHEAD',
+  ],
+});
+</script>
+</body>
+</html>

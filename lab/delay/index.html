@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090b10">
+<title>Delay · Pay Tracker</title>
+<link rel="stylesheet" href="fonts/silkscreen.css">
+<style>
+  :root { --bg: #090b10; --ink: #e9eef6; --mute: #7d889b; --line: #1d2330; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: "Silkscreen", monospace; min-height: 100vh; }
+  header { max-width: 1180px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 20px) 16px 24px; }
+  .home { display: inline-block; margin-bottom: 26px; color: var(--mute); text-decoration: none; font-size: 12px; letter-spacing: .04em; padding: 8px 0; }
+  .home:hover { color: var(--ink); }
+  main { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)) !important; }
+  h1 { font-size: clamp(40px, 7vw, 84px); line-height: .9; margin: 0; letter-spacing: -.01em; }
+  h1 span { color: #ff6a3a; }
+  .sub { color: var(--mute); margin-top: 16px; font-size: 13px; max-width: 640px; line-height: 1.6; }
+  main { max-width: 1180px; margin: 0 auto; padding: 0 16px 64px; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; }
+  a.card { position: relative; display: flex; flex-direction: column; justify-content: flex-end; aspect-ratio: 3 / 4; padding: 16px; border-radius: 10px; overflow: hidden; color: var(--ink); text-decoration: none; border: 1px solid var(--line); isolation: isolate; transition: transform .25s cubic-bezier(.2,.8,.2,1), border-color .25s; }
+  a.card:hover { transform: translateY(-4px); border-color: #3a4458; }
+  .card .bg { position: absolute; inset: 0; z-index: -2; image-rendering: pixelated; }
+  .card img { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%) rotate(var(--r, 0deg)); image-rendering: pixelated; width: var(--w, 46%); filter: drop-shadow(10px 14px 0 rgba(0,0,0,.28)); transition: transform .4s cubic-bezier(.2,.8,.2,1); }
+  a.card:hover img { transform: translate(-50%, -54%) rotate(var(--r, 0deg)); }
+  .card::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(transparent 45%, rgba(6,8,12,.86)); }
+  .n { font-size: 11px; color: var(--mute); }
+  .t { font-size: 24px; font-weight: 700; margin: 4px 0 2px; }
+  .d { font-size: 11px; color: #b9c3d3; line-height: 1.5; }
+  .dl { max-width: 1180px; margin: 0 auto; padding: 0 16px 28px; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+  .dl a { background: #ff6a3a; color: #0b0e14; text-decoration: none; padding: 14px 20px; border-radius: 10px; font-weight: 700; font-size: 14px; }
+  .dl a:hover { background: #ff8a5a; }
+  .dl span { color: var(--mute); font-size: 11px; }
+  footer { max-width: 1180px; margin: 0 auto; padding: 0 16px 40px; color: var(--mute); font-size: 11px; line-height: 1.8; }
+  kbd { border: 1px solid #333c4d; border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; color: var(--ink); font-family: inherit; }
+  @media (max-width: 480px) { .t { font-size: 16px; } .d { font-size: 10px; } .n { font-size: 9px; } }
+</style>
+</head>
+<body>
+<header>
+  <a class="home" href="../?nointro">&larr; PAY TRACKER</a>
+  <h1>DELAY <span>MODE</span></h1>
+  <p class="sub">Five pixel games for the wait. Touch to steer and fire, VIEW to switch cameras.</p>
+</header>
+<main>
+  <a class="card" href="games/jet.html">
+    <canvas class="bg" data-c="#2a86d2,#5cd0dc,#62b444"></canvas>
+    <img src="assets/jet_top.png" alt="" style="--w:44%;--r:-14deg">
+    <div class="n">01 · FIGHTER JET</div><div class="t">SKYFANG</div><div class="d">Dogfight drones over a tropical archipelago.</div>
+  </a>
+  <a class="card" href="games/tank.html">
+    <canvas class="bg" data-c="#e0b676,#c98c5a,#a9663e"></canvas>
+    <img src="assets/tank_top.png" alt="" style="--w:24%;--r:8deg">
+    <div class="n">02 · BATTLE TANK</div><div class="t">IRONCLAD</div><div class="d">Hunt armour between desert mesas and oases.</div>
+  </a>
+  <a class="card" href="games/heli.html">
+    <canvas class="bg" data-c="#2e7034,#46a04a,#5c9f8c"></canvas>
+    <img src="assets/heli_top.png" alt="" style="--w:34%;--r:-10deg">
+    <div class="n">03 · ATTACK HELICOPTER</div><div class="t">ROTORWASH</div><div class="d">Rocket flak trucks along jungle rivers.</div>
+  </a>
+  <a class="card" href="games/ship.html">
+    <canvas class="bg" data-c="#1f3a49,#3c6878,#a3627a"></canvas>
+    <img src="assets/ship_top.png" alt="" style="--w:15%;--r:12deg">
+    <div class="n">04 · DESTROYER</div><div class="t">STORMLINE</div><div class="d">Sink patrol boats on a dusk storm sea.</div>
+  </a>
+  <a class="card" href="games/sub.html">
+    <canvas class="bg" data-c="#122843,#1f4b70,#dbeefa"></canvas>
+    <img src="assets/sub_top.png" alt="" style="--w:14%;--r:-8deg">
+    <div class="n">05 · ATTACK SUBMARINE</div><div class="t">ICEFALL</div><div class="d">Torpedo supply ships through Arctic ice.</div>
+  </a>
+</main>
+<footer>
+  <kbd>SPACE</kbd> overhead / chase / cockpit &nbsp; · &nbsp; mouse to steer &nbsp; · &nbsp; hold click to fire &nbsp; · &nbsp; <kbd>SHIFT</kbd> boost &nbsp; · &nbsp; <kbd>M</kbd> mute
+</footer>
+<script>
+// pixel-dithered backdrop per card (Bayer 4x4 between three biome colours)
+const B4 = [0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
+document.querySelectorAll('canvas.bg').forEach(cv => {
+  const W = 60, H = 80; cv.width = W; cv.height = H;
+  const x = cv.getContext('2d'), cols = cv.dataset.c.split(',');
+  for (let y = 0; y < H; y++) for (let i = 0; i < W; i++) {
+    const t = y / H * 2 + Math.sin(i * .2 + y * .07) * .12, th = (B4[(y & 3) * 4 + (i & 3)] + .5) / 16;
+    const k = Math.min(2, Math.floor(t + th * .9));
+    x.fillStyle = cols[k]; x.fillRect(i, y, 1, 1);
+  }
+  cv.style.width = '100%'; cv.style.height = '100%';
+});
+</script>
+</body>
+</html>

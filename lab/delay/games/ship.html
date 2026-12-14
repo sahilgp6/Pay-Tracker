@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stormline</title>
+<link rel="stylesheet" href="../fonts/silkscreen.css">
+<link rel="stylesheet" href="../engine/pw.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+<a class="back" href="../index.html">&larr; ALL GAMES</a>
+<script src="../engine/engine.js"></script>
+<script>
+// STORMLINE: a destroyer at dusk on a rough sea among rocky islets.
+const SEA = 24;
+PW.start({
+  id: 'ship', title: 'STORMLINE', accent: '#f08a5a', seed: 51, kind: 'sea',
+  sea: SEA, waterDepth: 26, foamDepth: 1.4, foam: '#e6ecee', seaFx: .025,
+  water: ['#6c9aa6', '#4f7f8f', '#3c6878', '#2f5566', '#264656', '#1f3a49', '#1a303d'],
+  terrain(x, y, n) {
+    const v = n.fbm(x, y, 6, 6);
+    const l = (v - .655) * 230;
+    if (l <= 0) return SEA + l;
+    return SEA + .5 + l * 1.15 + n.ridged(x, y, 40, 2) * 3;
+  },
+  paint(p, o) {
+    const e = p.h - SEA, d = p.noise.fbm(p.x, p.y, 64, 2);
+    let c;
+    if (e < 1.4) c = d > .5 ? [150, 128, 104] : [128, 110, 92];
+    else if (p.slope > 5) c = d > .5 ? [96, 88, 90] : [74, 68, 74];
+    else c = d + p.b * .15 > .6 ? [104, 120, 78] : [84, 100, 66];
+    o[0] = c[0]; o[1] = c[1]; o[2] = c[2];
+  },
+  shadeK: .14,
+  sky: [[0, '#f4ae74'], [.12, '#e28b62'], [.35, '#a3627a'], [.65, '#4f4168'], [1, '#232745']],
+  fog: '#d49072', far: 900, fogStart: .25, stars: true,
+  clouds: { cover: .32, cells: 12, alt: 58, colors: ['#e8b49a', '#b48a96', '#7f6a86', '#4e4766'] },
+  topClouds: false, topCloudScale: 3.2, wind: [6, 2.5],
+  speed: 16, turn: .5, topScale: .3, bow: 13, stern: 12, minDepth: 2.5, swell: .075,
+  sprites: { top: '../assets/ship_top.png', back: '../assets/ship_back.png', enemy: '../assets/ship_enemy.png', cockpit: '../assets/ship_cockpit.png' },
+  topSize: 24, backSize: 84, backAnchor: .72, chase: [38, 15], chaseTilt: .24, eye: 9, eyeTilt: .17,
+  weapon: { type: 'shell', sound: 'shell', reload: .45, speed: 160, range: 320, dmg: 2, grav: 14, color: '#ffe08a', assist: .4, muzzleZ: 4 },
+  enemy: { kind: 'sea', count: 6, speed: 12, hp: 4, size: 10, topSize: 20, layers: 3, reload: 1.8, range: 230, shotSpeed: 120, dmg: 6, radius: 8, lift: .6 },
+  hitR: 9, markColor: '#ff5a3a',
+  killWords: ['VESSEL SUNK', 'DIRECT HIT', 'SPLASH', 'TARGET SINKING'],
+  cockpit: {
+    window: [15, 115, 770, 275], style: 'ship', speedMul: 2, altMul: 1, spdLabel: 'KNOTS', altLabel: 'DEPTH OK', hud: '#9cf0ff',
+    instruments: [
+      { type: 'radar', at: [46, 486, 120, 118] },
+      { type: 'data', at: [248, 470, 160, 74] },
+      { type: 'radar', at: [432, 470, 160, 74] },
+    ],
+  },
+  hints: [
+    'MOVE TO STEER · HOLD TO FIRE THE DECK GUN · SHIFT FOR FLANK SPEED · SPACE FOR CHASE VIEW',
+    'POINT TO STEER · HOLD TO FIRE · S TO SLOW · SHIFT FOR FLANK SPEED · SPACE FOR THE BRIDGE',
+    'POINT TO STEER · HOLD TO FIRE · S TO SLOW · SPACE FOR OVERHEAD',
+  ],
+});
+</script>
+</body>
+</html>

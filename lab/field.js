@@ -19,6 +19,9 @@ let foley = null;
 /* ---------- styles ---------- */
 const css = `
 .hw-hid{display:none!important}
+.hw-delay{padding-bottom:10px}
+.hw-delay .hw-dl{width:100%;max-width:360px;aspect-ratio:316/160;margin:2px auto 0;display:block}
+.hw-delay .hw-dlplain{display:block;width:100%;padding:14px;border:0;border-radius:12px;background:#9E2800;color:#fff;font:700 15px/1 inherit;letter-spacing:.12em}
 .hw-c{display:block;-webkit-tap-highlight-color:transparent}
 .hw-val{margin-left:8px;font-size:14px;font-weight:600;color:var(--text);vertical-align:middle}
 .hw-rock{display:inline-block;vertical-align:middle;flex:0 0 120px;width:120px;min-width:120px;max-width:120px;height:52px;margin:2px 0}
@@ -291,6 +294,26 @@ function restore(root) {
   lab.classList.add('hw-hid');
 }
 
+/* ---------- 4b. Delay: a red guarded DELAY switch on Flights opens the Delay page (Pixel War games) ---------- */
+function delayPanel(root) {
+  const pr = $('#pasteRoster', root); const rc = pr && pr.closest('section');
+  if (!rc || (rc.previousElementSibling && rc.previousElementSibling.classList.contains('hw-delay'))) return;
+  const go = () => { location.href = `delay/index.html?b=${B}`; };
+  const sec = document.createElement('section'); sec.className = 'card hw-delay'; sec.dataset.hw = '1';
+  sec.innerHTML = '<h2>Delay</h2>';
+  if (opt.on && foley) {
+    const d = mk('hw-deploy', { key: 'DELAY', idle: 'Delayed?', idlesub: 'lift the guard', ready: 'Play games?', readysub: 'press DELAY', done: 'Clear to play', donesub: '5 games', livetag: 'GAMES', haptic: true }, 'hw-dl');
+    d.setAttribute('aria-label', 'Delay games: lift the guard, then press Delay');
+    d.addEventListener('deploy', (e) => { if (e.detail.deployed) later(650, go); });
+    sec.appendChild(d);
+  } else {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'hw-dlplain'; b.textContent = 'DELAY';
+    b.addEventListener('click', (e) => { e.stopPropagation(); go(); });
+    sec.appendChild(b);
+  }
+  rc.before(sec);
+}
+
 /* ---------- 5. Hold-to-remove and flip-guard sheets in front of the app's remove buttons ---------- */
 const HOLD_SEL = '[data-del],[data-exdel],[data-qxdel],[data-qadel],[data-delsby],[data-cdel]';
 const GUARD_SEL = '[data-fbdel],[data-hide]';
@@ -525,6 +548,7 @@ function setupCard() {
 const STEPS = [rockers, banks, slots, restore, dials, faders, copies, searches];
 function enhance() {
   try { setupCard(); } catch (e) { console.warn('field setup', e); }
+  try { delayPanel(document); } catch (e) { console.warn('field delay', e); }
   if (!opt.on || !foley) return;
   for (const f of STEPS) { try { f(document); } catch (e) { console.warn('field', f.name, e); } }
 }

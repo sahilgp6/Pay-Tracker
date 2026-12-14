@@ -1,0 +1,9 @@
+html, body { margin: 0; height: 100%; background: #07090d; overflow: hidden; }
+body { display: grid; place-items: center; font-family: "Silkscreen", monospace; }
+#game { width: min(100vw, 100vh); height: min(100vw, 100vh); image-rendering: pixelated; cursor: crosshair; touch-action: none; display: block; }
+.back { position: fixed; left: 12px; bottom: 10px; color: #8a96aa; font: 11px "Silkscreen", monospace; text-decoration: none; letter-spacing: .04em; }
+.back:hover { color: #fff; }
+@media (max-aspect-ratio: 1/1) { .back { bottom: auto; top: 10px; } }
+.vbtn { position: fixed; right: 12px; bottom: 10px; font: 12px "Silkscreen", monospace; color: #e9eef6; background: rgba(12,16,26,.8); border: 1px solid rgba(255,255,255,.25); border-radius: 8px; padding: 8px 12px; cursor: pointer; letter-spacing: .06em; }
+.vbtn:hover { background: rgba(40,48,66,.9); }
+@media (hover: hover) and (pointer: fine) { .vbtn { display: none; } }
