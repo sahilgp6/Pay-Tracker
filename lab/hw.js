@@ -350,7 +350,7 @@ export class HardwareStageBase extends HTMLElement {
           height: 100%;
           user-select: none;
           -webkit-user-select: none;
-          touch-action: none;
+          touch-action: pan-y;   /* Pay Tracker Lab: a swipe that starts on a control still scrolls the page */
           outline: none;
         }
         svg.stage {
@@ -387,8 +387,9 @@ export class HardwareStageBase extends HTMLElement {
         .t-hint.visible { opacity: 1; }
         :host(.hw-dark) .engraved { fill: #A8A49A; }
         :host { position: relative; }
-        .hw-hsw { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; z-index: 2; cursor: pointer;
-          -webkit-appearance: none; appearance: none; -webkit-tap-highlight-color: transparent; }
+        .hw-hsw { position: absolute; inset: 0; margin: 0; z-index: 2; cursor: pointer; touch-action: manipulation;
+          -webkit-tap-highlight-color: transparent; }
+        .hw-hsw input { position: absolute; width: 1px; height: 1px; margin: 0; visibility: hidden; }
         :host(.hw-dark) .t-hint { fill: rgba(236, 232, 224, 0.5); }
         .hit { cursor: pointer; }
         .grabbable { cursor: grab; }
@@ -519,6 +520,7 @@ export class HardwareStageBase extends HTMLElement {
     this.setup();
     this._initTheme();
     this._initHaptic();
+    this._initScrollSafe();
     this.stepFrame(0.016);
   }
 
@@ -593,15 +595,19 @@ export class HardwareStageBase extends HTMLElement {
     return v == null || v === '' ? fallback : v;
   }
 
-  /* iPhone haptic tick (Pay Tracker Lab): Safari only ticks when a finger flips a real <input switch>, so tap controls
-     get a see-through switch over them and hand each touch on to the part of the control under the finger. */
+  /* iPhone haptic tick (Pay Tracker Lab): Safari only ticks when a real <input switch> is flipped, so tap controls get a
+     see-through label over them holding a tiny hidden switch; a tap on the label flips it. It is a label, not the switch
+     itself, so a swipe that starts on it scrolls the page (a full-size switch would take the swipe as a drag of its thumb).
+     Each touch is handed on to the part of the control under the finger. */
   _initHaptic() {
     if (!this.hasAttribute('haptic') || !this.shadowRoot.elementsFromPoint) return;
-    const sw = document.createElement('input');
-    sw.type = 'checkbox'; sw.setAttribute('switch', ''); sw.tabIndex = -1; sw.setAttribute('aria-hidden', 'true');
-    sw.className = 'hw-hsw';
+    const box = document.createElement('input');
+    box.type = 'checkbox'; box.setAttribute('switch', ''); box.tabIndex = -1;
+    const sw = document.createElement('label');
+    sw.className = 'hw-hsw'; sw.setAttribute('aria-hidden', 'true');
+    sw.appendChild(box);
     this.shadowRoot.appendChild(sw);
-    ['input', 'change', 'click'].forEach((k) => sw.addEventListener(k, (e) => { if (k !== 'click') e.stopPropagation(); }));
+    ['input', 'change', 'click'].forEach((k) => box.addEventListener(k, (e) => e.stopPropagation()));
     const pass = (e) => {
       sw.style.pointerEvents = 'none';
       let t = null;
@@ -618,6 +624,32 @@ export class HardwareStageBase extends HTMLElement {
       sw.style.pointerEvents = 'none';
       try { this._lastHit = this.shadowRoot.elementsFromPoint(e.clientX, e.clientY).find((x) => x !== sw && this.svg.contains(x)); } catch (err) {}
       sw.style.pointerEvents = '';
+    }, true);
+  }
+
+  /* Pay Tracker Lab: now that a swipe over a control scrolls the page, a finger that starts a scroll on a control must not
+     work it. Parts marked data-tap (switches, tab keys, ± keys) act when the finger lifts, not when it lands, and nothing
+     happens if the page scrolls instead (pointercancel). Keys that act on release just pop back up on a scroll. */
+  _initScrollSafe() {
+    const root = this.shadowRoot, own = new WeakSet();
+    let held = null;
+    root.addEventListener('pointerdown', (e) => {
+      if (own.has(e) || e.pointerType !== 'touch') return;
+      const t = e.composedPath().find((x) => x && x.dataset && x.dataset.tap != null);
+      if (!t) return;
+      e.stopImmediatePropagation();
+      held = { t, id: e.pointerId, init: { bubbles: true, cancelable: true, composed: true, clientX: e.clientX, clientY: e.clientY,
+        pointerId: e.pointerId, pointerType: e.pointerType, isPrimary: e.isPrimary, buttons: 1, button: 0 } };
+    }, true);
+    root.addEventListener('pointerup', (e) => {
+      if (!held || own.has(e) || e.pointerId !== held.id) return;
+      const h = held; held = null;
+      const down = new PointerEvent('pointerdown', h.init); own.add(down); h.t.dispatchEvent(down);
+    }, true);
+    root.addEventListener('pointercancel', (e) => {
+      if (held && e.pointerId === held.id) held = null;
+      for (const k of ['pressSpr', 'cmdSpr', 'retSpr', 'minusSpr', 'plusSpr']) if (this[k] && this[k].target > 0) this[k].target = 0;
+      this.kick();
     }, true);
   }
 
@@ -754,7 +786,7 @@ class HwToggle extends HardwareStageBase {
   }
 
   setup() {
-    this.hit = this.q('.tog-hit');
+    this.hit = this.q('.tog-hit'); this.hit.dataset.tap = '';
     this.rockBody = this.q('.rock-body');
     this.rockWall = this.q('.rock-wall');
     this.rockShadow = this.q('.rock-shadow');
@@ -929,7 +961,7 @@ class HwTabs extends HardwareStageBase {
   }
 
   setup() {
-    this.hits = this.qa('.tab-hit');
+    this.hits = this.qa('.tab-hit'); this.hits.forEach((h) => { h.dataset.tap = ''; });
     this.caps = this.qa('.tab-cap');
     this.faces = this.qa('.tab-face');
     this.recessShs = this.qa('.tab-recess-sh');
@@ -1994,7 +2026,9 @@ class HwStepper extends HardwareStageBase {
     this.segs = this.qa('.oled-seg');
     this.ticks = this.qa('.d-tick');
     this.btnMinus = this.q('.btn-minus');
-    this.btnPlus = this.q('.btn-plus');
+    this.btnPlus = this.q('.btn-plus'); this.btnMinus.dataset.tap = ''; this.btnPlus.dataset.tap = '';
+    this.dialHit.style.touchAction = 'none';   // turning the dial must not scroll the page
+    this.dialHit.addEventListener('touchstart', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
     this.capMinus = this.q('.cap-minus');
     this.capPlus = this.q('.cap-plus');
 
@@ -2296,6 +2330,8 @@ class HwSlider extends HardwareStageBase {
 
     const xToVal = (pt) => clamp(((pt.x - TRACK_X0) / (TRACK_X1 - TRACK_X0)) * 100, 0, 100);
 
+    this.trackHit.style.touchAction = 'none';   // dragging the fader must not scroll the page
+    this.trackHit.addEventListener('touchstart', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
     this.trackHit.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       this._seq = 0;
