@@ -251,8 +251,10 @@ html,body,*{touch-action:manipulation}
 /* iPhone zooms into any text box under 16px when tapped, so phones get 16px boxes */
 @media (pointer:coarse){input.in,select.in,textarea.in,label.f .in,label.f select,.actin{font-size:16px}}
 .iconbtn:disabled{opacity:.35;cursor:default}
-.dn-tools{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
-.dn-tools label.f{flex:0 0 170px}
+.dn-tools{display:flex;gap:10px;align-items:flex-end;flex-wrap:nowrap}
+.dn-tools label.f{flex:1 1 0;min-width:0}
+.dn-tools label.f .in{width:100%;min-width:0}
+.dn-tools .btn{flex:0 0 auto;min-height:0;padding:11px 12px;font-size:14px;white-space:nowrap;line-height:1.2}
 .dhead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
 .fchip{font-size:11px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;padding:4px 10px;border-radius:999px;border:1px solid;white-space:nowrap}
 .fchip.ok,.fv.ok{color:var(--green)} .fchip.ok{border-color:rgba(45,106,48,.4);background:rgba(45,106,48,.08)}
@@ -2012,7 +2014,7 @@ function viewDuty(){
   // only list removals that still hide something here (an old standby removal no longer hides the duty on its check-in)
   const gone=Object.entries(actuals).filter(([k,v])=>v&&v.hide&&v.hd===day && !(list.some(d=>d.uid===k) && (v.hk==="sby"||(!v.hk&&/^Home standby/.test(v.hl||"")))));
   const goneCard=gone.length?`<section class="card"><h2>Removed from this day</h2><ul class="gone">${gone.map(([k,v])=>`<li><span>${esc(v.hl||"Duty")}</span><button class="btn quiet" data-unhide="${esc(k)}">Restore</button></li>`).join("")}</ul><p class="note">Removed items are left out of every FDTL check. Your Flight log and pay are unchanged.</p></section>`:"";
-  return nav+sbyEdit+cards+sbCard+goneCard+changesCard(day,list)+homeNightsCard(all, day)+wkCards+meters;
+  return nav+homeNightsCard(all, day)+sbyEdit+cards+sbCard+goneCard+changesCard(day,list)+wkCards+meters;
 }
 function weeklyLine(all, dayEnd){
   const now=all.wkA.rests.find(r=>r.ok && r.a<dayEnd && r.b>=dayEnd);
