@@ -29,6 +29,11 @@ const css = `
 .hw-slots.one{grid-template-columns:minmax(0,1fr);max-width:220px}
 .hw-slot.big{grid-column:1/-1;max-width:340px;width:100%;justify-self:center}
 .hw-slot.big>i{font-size:14px;color:var(--text)}
+.hw-roster{max-width:360px;margin:8px auto 4px}
+.hw-pills{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;width:100%;max-width:320px;margin:2px auto 0}
+.hw-pill{font:600 13px/1 Inter,system-ui,sans-serif;min-height:34px;padding:0 13px;border:0;border-radius:11px;background:var(--surface2,#ece6d9);color:var(--text);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.hw-pill[aria-pressed=true]{background:var(--fill,#1f3f6e);color:var(--onfill,#fff)}
+.hw-pill:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .hw-slot{display:flex;flex-direction:column;align-items:center}
 .hw-slot>hw-upload{width:100%;aspect-ratio:316/166}
 .hw-slot>i{display:block;margin-top:-4px;text-align:center;font:600 12px/1.2 Inter,system-ui,sans-serif;font-style:normal;color:var(--muted)}
@@ -214,7 +219,50 @@ function slotGrid(row) {
   if (nx && nx.classList.contains('hw-slots')) return nx;
   const g = document.createElement('div'); g.className = 'hw-slots'; row.after(g); return g;
 }
+// The roster card: one big slot loader, and small tabs under it choosing what it loads (build 118)
+const ROSTER_MODES = [
+  { id: 'paste', tab: 'Paste roster', key: 'PASTE', file: 'Copy Roster', size: 'clipboard', busy: 'PASTING', done: 'PASTED' },
+  { id: 'pastepdf', tab: 'Paste PDF', key: 'PASTE', file: 'roster.pdf', size: 'clipboard', busy: 'PASTING', done: 'PASTED' },
+  { id: 'ics', tab: '.ics file', key: 'LOAD', file: 'roster.ics', size: 'calendar', busy: 'READING', done: 'HANDED OVER' },
+  { id: 'pdf', tab: 'Roster PDF', key: 'LOAD', file: 'roster.pdf', size: 'PDF', busy: 'READING', done: 'HANDED OVER' },
+];
+let rosterMode = 'paste';
+function rosterLoader(pr) {
+  const row = pr.parentElement;
+  const ppdf = $('[data-pastepdf="#rosterPdf"]', row), ics = $('#rosterFile', row), pdf = $('#rosterPdf', row);
+  const box = document.createElement('div'); box.className = 'hw-slot big hw-roster';
+  const pills = document.createElement('div'); pills.className = 'hw-pills'; pills.setAttribute('role', 'group'); pills.setAttribute('aria-label', 'What to load');
+  const avail = ROSTER_MODES.filter((m) => m.id === 'paste' || (m.id === 'pastepdf' && ppdf) || (m.id === 'ics' && ics) || (m.id === 'pdf' && pdf));
+  if (!avail.find((m) => m.id === rosterMode)) rosterMode = 'paste';
+  const build = () => {
+    const m = avail.find((x) => x.id === rosterMode);
+    let u;
+    if (m.id === 'ics' || m.id === 'pdf') u = slotFor(m.id === 'ics' ? ics : pdf, m.tab);
+    else {
+      u = mk('hw-upload', { pick: true, haptic: true });
+      u.addEventListener('pick', () => { u.feed(m.file, m.size); later(1100, () => u.finish(m.done)); appClick(m.id === 'paste' ? pr : ppdf); });
+    }
+    for (const [k, v] of Object.entries({ key: m.key, file: m.file, size: m.size, busy: m.busy, done: m.done, busykey: 'WAIT', donekey: 'DONE' })) u.setAttribute(k, v);
+    u.setAttribute('aria-label', m.tab);
+    const old = $('hw-upload', box); old ? old.replaceWith(u) : box.prepend(u);
+    for (const b of pills.children) b.setAttribute('aria-pressed', String(b.dataset.m === rosterMode));
+  };
+  pills.innerHTML = avail.map((m) => `<button type="button" class="hw-pill" data-m="${m.id}">${esc(m.tab)}</button>`).join('');
+  pills.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const b = e.target.closest('.hw-pill'); if (!b || b.dataset.m === rosterMode) return;
+    rosterMode = b.dataset.m; if (foley) foley.toggleThrow(true); build();
+  });
+  box.appendChild(pills);
+  build();
+  row.after(box);
+  for (const el of [pr, ppdf, $('label[for="rosterFile"]', row), $('label[for="rosterPdf"]', row)]) if (el) el.classList.add('hw-hid');
+  if (!$(':scope > :not(.hw-hid):not(input)', row)) row.classList.add('hw-hid');
+  if (ics) mark(ics); if (pdf) mark(pdf);
+}
 function slots(root) {
+  const pr = $('#pasteRoster', root);
+  if (pr && mark(pr)) rosterLoader(pr);
   for (const id of Object.keys(FILES)) {
     const input = $('#' + id, root); if (!input || !mark(input)) continue;
     const lab = $(`label[for="${id}"]`, root); if (!lab) continue;
@@ -225,17 +273,6 @@ function slots(root) {
     const g = slotGrid(lab.parentElement); g.appendChild(box);
     g.classList.toggle('one', g.children.length === 1);
     lab.classList.add('hw-hid');
-  }
-  const pr = $('#pasteRoster', root);
-  if (pr && mark(pr)) {
-    const box = document.createElement('div'); box.className = 'hw-slot big';
-    const u = mk('hw-upload', { pick: true, key: 'PASTE', file: 'Copy Roster', size: 'clipboard', busy: 'PASTING', busykey: 'WAIT', done: 'PASTED', donekey: 'DONE', haptic: true });
-    u.setAttribute('aria-label', 'Paste roster');
-    u.addEventListener('pick', () => { u.feed('Copy Roster', 'clipboard'); later(1100, () => u.finish('PASTED')); appClick(pr); });
-    box.appendChild(u);
-    const i = document.createElement('i'); i.textContent = 'Paste roster'; box.appendChild(i);
-    const g = slotGrid(pr.parentElement); g.prepend(box); g.classList.remove('one');
-    pr.classList.add('hw-hid');
   }
 }
 
