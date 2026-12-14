@@ -21,17 +21,20 @@ const css = `
 .hw-hid{display:none!important}
 .hw-c{display:block;-webkit-tap-highlight-color:transparent}
 .hw-val{margin-left:8px;font-size:14px;font-weight:600;color:var(--text);vertical-align:middle}
-.hw-rock{display:inline-block;vertical-align:middle;width:136px;aspect-ratio:252/108;margin:2px 0}
+.hw-rock{display:inline-block;vertical-align:middle;flex:0 0 120px;width:120px;min-width:120px;max-width:120px;height:52px;margin:2px 0}
 .hw-chkrow{display:flex;align-items:center;gap:10px}
 .hw-tabs{width:100%;max-width:440px;aspect-ratio:344/102;margin:4px 0 8px}
 .hw-tabs.n2{max-width:330px}
-.hw-slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;margin:6px 0;width:100%}
+.hw-slots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px;margin:6px 0;width:100%;max-width:380px}
+.hw-slots.one{grid-template-columns:minmax(0,1fr);max-width:220px}
+.hw-slot.big{grid-column:1/-1;max-width:340px;width:100%;justify-self:center}
+.hw-slot.big>i{font-size:14px;color:var(--text)}
 .hw-slot{display:flex;flex-direction:column;align-items:center}
 .hw-slot>hw-upload{width:100%;aspect-ratio:316/166}
 .hw-slot>i{display:block;margin-top:-4px;text-align:center;font:600 12px/1.2 Inter,system-ui,sans-serif;font-style:normal;color:var(--muted)}
 .hw-restore{width:100%;max-width:330px;aspect-ratio:316/160;margin:4px 0}
 .hw-copy{width:190px;aspect-ratio:300/106;margin:6px 0 0}
-.hw-search{width:100%;max-width:440px;aspect-ratio:340/96;margin:0 auto}
+.hw-search{width:100%;max-width:440px;aspect-ratio:372/94;margin:0 auto 6px}
 .hw-fader{width:100%;max-width:460px;aspect-ratio:348/122;margin:4px 0}
 .hw-read{font-variant-numeric:tabular-nums}
 .hw-read b{font-family:var(--f-num,Fraunces,Georgia,serif);font-size:20px;color:var(--accent)}
@@ -66,6 +69,8 @@ function mk(tag, attrs = {}, cls = '') {
   el.className = 'hw-c ' + cls;
   // a tap on a control is never also a tap on the row or card around it (labels are unhooked where a control sits in one)
   el.addEventListener('click', (e) => e.stopPropagation());
+  // a drag on a control (the fader, the dial) is not a swipe to the next month
+  for (const k of ['touchstart', 'touchmove', 'touchend']) el.addEventListener(k, (e) => e.stopPropagation(), { passive: true });
   return el;
 }
 const mark = (el) => { if (!el || el.dataset.hw) return false; el.dataset.hw = '1'; return true; };
@@ -217,18 +222,19 @@ function slots(root) {
     const box = document.createElement('div'); box.className = 'hw-slot';
     box.appendChild(slotFor(input, cap));
     const i = document.createElement('i'); i.textContent = cap; box.appendChild(i);
-    slotGrid(lab.parentElement).appendChild(box);
+    const g = slotGrid(lab.parentElement); g.appendChild(box);
+    g.classList.toggle('one', g.children.length === 1);
     lab.classList.add('hw-hid');
   }
   const pr = $('#pasteRoster', root);
   if (pr && mark(pr)) {
-    const box = document.createElement('div'); box.className = 'hw-slot';
+    const box = document.createElement('div'); box.className = 'hw-slot big';
     const u = mk('hw-upload', { pick: true, key: 'PASTE', file: 'Copy Roster', size: 'clipboard', busy: 'PASTING', busykey: 'WAIT', done: 'PASTED', donekey: 'DONE', haptic: true });
     u.setAttribute('aria-label', 'Paste roster');
     u.addEventListener('pick', () => { u.feed('Copy Roster', 'clipboard'); later(1100, () => u.finish('PASTED')); appClick(pr); });
     box.appendChild(u);
     const i = document.createElement('i'); i.textContent = 'Paste roster'; box.appendChild(i);
-    slotGrid(pr.parentElement).prepend(box);
+    const g = slotGrid(pr.parentElement); g.prepend(box); g.classList.remove('one');
     pr.classList.add('hw-hid');
   }
 }
@@ -430,7 +436,7 @@ function searches(root) {
   if (tabNow() === 'log') {
     const v = $('#view'); const first = v && v.firstElementChild;
     if (first && !$('.hw-logsearch', v)) {
-      const s = mk('hw-search', { live: true, placeholder: 'flight, station, date…' }, 'hw-search hw-logsearch');
+      const s = mk('hw-search', { live: true, open: true, key: 'Search', caps: 'characters', placeholder: 'flight, station, date…' }, 'hw-search hw-logsearch');
       s.setAttribute('aria-label', 'Search your flights');
       s.dataset.hw = '1';
       s.addEventListener('input', (e) => { const n = searchLog(e.detail.query).length; s.setMeta(e.detail.query ? `${n} sector${n === 1 ? '' : 's'} · ↵ to list` : 'flight, station, date…', n > 0); });
@@ -446,7 +452,7 @@ function searches(root) {
   }
   const qa = $('.qadd', root), qi = $('#qAeroNew', root), qb = $('#qAeroAdd', root);
   if (qa && qi && qb && mark(qa)) {
-    const s = mk('hw-search', { live: true, placeholder: 'ICAO to track…' }, 'hw-search');
+    const s = mk('hw-search', { live: true, open: true, key: 'Search', placeholder: 'ICAO to track…' }, 'hw-search');
     s.setAttribute('aria-label', 'Add an aerodrome by ICAO code');
     s.addEventListener('input', (e) => { const q = e.detail.query.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); s.setMeta(q.length === 4 ? `↵ to track ${q}` : 'type the 4-letter code', q.length === 4); });
     s.addEventListener('search', (e) => {

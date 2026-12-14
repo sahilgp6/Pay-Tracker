@@ -2707,7 +2707,7 @@ class HwSearch extends HardwareStageBase {
             <rect x="180" y="106.5" width="60" height="47.5" rx="8.5" fill="url(#${u}-cap-dark-dish)"/>
             <rect class="hover-rim" x="180.5" y="107" width="59" height="46.5" rx="8"
               fill="none" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="0.85"/>
-            <text class="mono" x="210" y="135" text-anchor="middle" font-size="14" font-weight="650" letter-spacing="0.03em" fill="#F4F3EE">⌘K</text>
+            <text class="mono" x="210" y="135" text-anchor="middle" font-size="${this.a('key', '⌘K').length > 3 ? 10.5 : 14}" font-weight="650" letter-spacing="0.03em" fill="#F4F3EE">${this.a('key', '⌘K')}</text>
           </g>
           <rect class="cmd-inshadow" x="180" y="106.5" width="60" height="8" rx="4" fill="#0A0B0D" opacity="0" pointer-events="none"/>
         </g>
@@ -2798,7 +2798,7 @@ class HwSearch extends HardwareStageBase {
     });
   }
 
-  box() { return [40, 84, 340, 96]; }
+  box() { return this.hasAttribute('open') ? [24, 86, 372, 94] : [40, 84, 340, 96]; }
 
   /** live: a real text box under the glass, so the phone keyboard types into the OLED */
   _initLive() {
@@ -2807,9 +2807,21 @@ class HwSearch extends HardwareStageBase {
     inp.type = 'search'; inp.autocomplete = 'off'; inp.spellcheck = false;
     inp.setAttribute('autocapitalize', this.a('caps', 'characters'));
     inp.setAttribute('aria-label', this.a('placeholder', 'Search'));
-    inp.style.cssText = 'position:absolute;left:30%;top:30%;width:40%;height:40%;opacity:0;font-size:16px;pointer-events:none;border:0;padding:0';
+    // always-open bar: the text box lies over the Search key and the screen, so a finger lands on a real input and
+    // the phone keyboard opens; only the ↵ key is left uncovered
+    const fixed = this.hasAttribute('open');
+    inp.style.cssText = fixed
+      ? 'position:absolute;left:0;top:0;width:75%;height:100%;opacity:0;font-size:16px;border:0;padding:0;margin:0;z-index:2;background:transparent;color:transparent;caret-color:transparent;-webkit-appearance:none;appearance:none'
+      : 'position:absolute;left:30%;top:30%;width:40%;height:40%;opacity:0;font-size:16px;pointer-events:none;border:0;padding:0';
+    if (fixed) {
+      inp.addEventListener('pointerdown', () => { this.cmdSpr.target = 1; foley.domeDown(); this.kick(); });
+      inp.addEventListener('pointerup', () => { this.cmdSpr.target = 0; foley.domeUp(); this.kick(); });
+      inp.addEventListener('pointercancel', () => { this.cmdSpr.target = 0; this.kick(); });
+      inp.addEventListener('focus', () => { this.ran = false; this.kick(); });
+    }
     this.shadowRoot.appendChild(inp);
     this._inp = inp; this.query = '';
+    if (fixed) { this.open = true; this.expSpr.snap(1); this.kick(); }
     inp.addEventListener('input', () => { this.query = inp.value; if (this.query.length > this._lastCharCount) foley.detentTick(this.query.length); this._lastCharCount = this.query.length; this.ran = false; this.emit('input', { query: this.query }); this.kick(); });
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); this._submitQuery(); } else if (e.key === 'Escape') { e.preventDefault(); this.reset(); } e.stopPropagation(); });
   }
