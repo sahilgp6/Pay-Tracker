@@ -341,6 +341,8 @@ export class HardwareStageBase extends HTMLElement {
     const u = this.uid;
     // Pay Tracker Lab: compact="" crops the stage to the hardware body (box() per control) and drops the hint line
     this.vb = this.hasAttribute('compact') && this.box ? this.box() : [0, 0, STAGE_W, STAGE_H];
+    const crop = (this.getAttribute('crop') || '').split(/[ ,]+/).map(Number);   // crop="x y w h" overrides box()
+    if (crop.length === 4 && crop.every((n) => isFinite(n))) this.vb = crop;
     if (this.hasAttribute('compact')) this.hintText = '';
     this.shadowRoot.innerHTML = `
       <style>
