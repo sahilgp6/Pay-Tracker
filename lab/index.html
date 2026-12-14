@@ -224,6 +224,12 @@ label.chk{display:flex;gap:8px;align-items:center;font-size:14px;cursor:pointer}
 .nextg{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
 .nextg>div{display:flex;flex-direction:column;gap:1px}.nextg span{font-size:11px;color:var(--muted);font-weight:600}.nextg b{font-size:22px;font-weight:800;line-height:1.15}.nextg small{font-size:12px;color:var(--muted)}.nextg em{font-style:normal;font-size:12px;color:var(--text)}
 .refbtn{background:none;border:0;padding:0 2px;margin-left:4px;font-size:13px;line-height:1;cursor:pointer;vertical-align:middle}
+.hn-dev{background:linear-gradient(180deg,#3a3833,#26251f);border-radius:18px;padding:12px;margin:10px 0 6px;box-shadow:inset 0 1px 0 rgba(255,255,255,.15),0 8px 18px rgba(0,0,0,.3)}
+.hn-row{display:flex;gap:10px}.hn-oled{flex:1;background:#0b0b0a;border-radius:10px;padding:10px 14px;box-shadow:inset 0 2px 6px #000}
+.hn-oled span{display:block;font:600 10px/1.2 ui-monospace,"SF Mono",Menlo,monospace;color:#767f8d;letter-spacing:.12em}
+.hn-oled b{display:block;font:700 34px/1.15 ui-monospace,"SF Mono",Menlo,monospace;color:#f2b84b;font-variant-numeric:tabular-nums}.hn-oled.away b{color:#ff6a3a}
+.hn-bar{display:flex;height:9px;border-radius:5px;overflow:hidden;margin-top:12px;background:#15140f}.hn-bar i{background:#5ee07a}.hn-bar u{background:#ff6a3a}
+.hn-line{display:flex;justify-content:space-between;gap:10px;font-size:14px;margin-top:8px;color:var(--muted)}.hn-line b{color:var(--text)}
 .refx{display:none!important}.refx.ref-open{display:block!important}
 .nextp h3{display:flex;align-items:center;gap:4px}
 .tpair{display:flex;gap:6px;margin-top:6px}.tpair .in{color:var(--text);font-weight:400;letter-spacing:0;text-transform:none}.tpair label{display:flex;flex-direction:column;justify-content:flex-end;white-space:nowrap;gap:2px;font-size:10px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--muted);flex:1 1 0;min-width:0}
@@ -281,16 +287,16 @@ footer{font-size:11.5px;color:var(--muted);display:flex;justify-content:space-be
 <script>/* intro on a fresh open: cover the page until it starts, so the app does not flash first; give up after 3 s if it cannot load */
 try{ if(localStorage.getItem("crewpaylog.lab.intro")!=="off" && !/[?&]nointro/.test(location.search)){ document.documentElement.classList.add("pti-wait"); setTimeout(()=>document.documentElement.classList.remove("pti-wait"),3000) } }catch(e){}</script>
 <style>html.pti-wait::after{content:"";position:fixed;inset:0;z-index:2147482000;background:#f5f2ea}@media (prefers-color-scheme:dark){html.pti-wait::after{background:#10141b}}</style>
-<link rel="stylesheet" href="lab.css?b=132">
-<script src="intro.js?b=132" defer></script>
+<link rel="stylesheet" href="lab.css?b=133">
+<script src="intro.js?b=133" defer></script>
 <script src="vendor/gsap/gsap.min.js" defer></script>
 <script src="vendor/gsap/MotionPathPlugin.min.js" defer></script>
 <script src="vendor/gsap/DrawSVGPlugin.min.js" defer></script>
 <script src="vendor/lenis/lenis.min.js" defer></script>
-<script src="mapdata.js?b=132"></script>
-<script src="motion.js?b=132" defer></script>
-<script src="lab.js?b=132"></script>
-<script type="module" src="field.js?b=132"></script>
+<script src="mapdata.js?b=133"></script>
+<script src="motion.js?b=133" defer></script>
+<script src="lab.js?b=133"></script>
+<script type="module" src="field.js?b=133"></script>
 </head>
 <body>
 <div class="wrap">
@@ -955,7 +961,7 @@ function viewChange(fn, dir){
 // get the 3D globe ready in the background once the app is idle, so tapping the map opens it at once
 let globeWarm=false;
 function warmGlobe(){ if(globeWarm || !document.querySelector(".mapbox")) return; globeWarm=true;
-  const go=()=>import("./world3d.js?b=132").then(m=>m.prewarm&&m.prewarm(matchMedia("(prefers-color-scheme: dark)").matches)).catch(()=>{ globeWarm=false });
+  const go=()=>import("./world3d.js?b=133").then(m=>m.prewarm&&m.prewarm(matchMedia("(prefers-color-scheme: dark)").matches)).catch(()=>{ globeWarm=false });
   (window.requestIdleCallback||((f)=>setTimeout(f,1200)))(go,{timeout:4000}) }
 
 /* ---------- Weather where you land, on the take-home card ----------
@@ -1101,15 +1107,15 @@ const SKY=(()=>{
    the reported direction, the cloud layers settle at their heights, and the TAF's change groups wipe across its
    validity, with a gold mark at your landing time. Informational only: not a substitute for the official briefing. */
 // build 91: keep the OSINT feeds fresh for offline use (quiet; only when online, a few seconds after start)
-setTimeout(()=>{ if(navigator.onLine!==false) import("./osint.js?b=132").then(m=>m.refreshSmall()).catch(()=>{}) }, 6000);
+setTimeout(()=>{ if(navigator.onLine!==false) import("./osint.js?b=133").then(m=>m.refreshSmall()).catch(()=>{}) }, 6000);
 // build 93: the Telegram briefs show weather for my next airports; only their ICAO codes go to my relay (no times, flights or roster)
-async function osintStations(){ try{ if(navigator.onLine===false) return; if(!window.PTICAO) await loadScript("tzdata.js?b=132");
+async function osintStations(){ try{ if(navigator.onLine===false) return; if(!window.PTICAO) await loadScript("tzdata.js?b=133");
   const ids=[...new Set(wxStations().map(l=>icaoOf(l.stn)).filter(Boolean))].slice(0,8), key=ids.join(",");
   if(key===localStorage.getItem(LS_KEY+".osst") && Date.now()-(+localStorage.getItem(LS_KEY+".osstT")||0)<6*HR) return;
   const r=await fetch("https://pt-osint.sahilgp6.workers.dev/stations",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({icao:ids})});
   if(r.ok){ localStorage.setItem(LS_KEY+".osst",key); localStorage.setItem(LS_KEY+".osstT",String(Date.now())) } }catch(e){} }
 setTimeout(osintStations, 9000); addEventListener("online",()=>setTimeout(osintStations,3000));
-addEventListener("online",()=>import("./osint.js?b=132").then(m=>m.refreshSmall()).catch(()=>{}));
+addEventListener("online",()=>import("./osint.js?b=133").then(m=>m.refreshSmall()).catch(()=>{}));
 const WXRELAY_DEFAULT="https://pt-wx.sahilgp6.workers.dev";   // your Cloudflare relay (answers only sahilgp6.github.io)
 const wxRelay=()=>{ try{ return localStorage.getItem(LS_KEY+".wxrelay")||WXRELAY_DEFAULT }catch(e){ return WXRELAY_DEFAULT } };
 let MT={at:0, data:{}, busy:false, err:""};
@@ -1120,7 +1126,7 @@ function wxStations(){
   return [...seen.values()];
 }
 async function metarFetch(force){
-  if(!window.PTICAO) await loadScript("tzdata.js?b=132");
+  if(!window.PTICAO) await loadScript("tzdata.js?b=133");
   const relay=wxRelay(), legs=wxStations(), ids=legs.map(l=>icaoOf(l.stn)).filter(Boolean);
   if(!relay){ MT.err="relay"; return }
   if(!ids.length || MT.busy || !navigator.onLine) return;
@@ -1216,7 +1222,7 @@ function wxSheetPaint(animate){
   if(body.dataset.h===html) return; body.dataset.h=html; body.innerHTML=html; if(animate!==false) wxSheetMotion(body);
 }
 async function openWx(){
-  if(!window.PTICAO){ try{ await loadScript("tzdata.js?b=132") }catch(e){} }   // airport codes first, so no card says "no ICAO code"
+  if(!window.PTICAO){ try{ await loadScript("tzdata.js?b=133") }catch(e){} }   // airport codes first, so no card says "no ICAO code"
   $("#sheetBody").dataset.h=""; openSheet({kind:"wx"}); metarFetch(false);
 }
 
@@ -1393,7 +1399,7 @@ function rosterPdfEvents(grid, mode){
   return {evs:kept, skipped:skipped.filter(inMonth)};
 }
 window.__sky={peek:()=>SKY.peek(), legs:()=>wxLegs()};
-window.__rpdf={parse:async (buf,mode)=>{ await loadScript("tzdata.js?b=132"); const g=parseRosterGrid(await pdfGrid(buf)); return {mode:mode||pdfMode(g), ...rosterPdfEvents(g, mode||pdfMode(g)||"utc")} }, grid:async buf=>parseRosterGrid(await pdfGrid(buf))};
+window.__rpdf={parse:async (buf,mode)=>{ await loadScript("tzdata.js?b=133"); const g=parseRosterGrid(await pdfGrid(buf)); return {mode:mode||pdfMode(g), ...rosterPdfEvents(g, mode||pdfMode(g)||"utc")} }, grid:async buf=>parseRosterGrid(await pdfGrid(buf))};
 function rpdfRun(){ const {evs, skipped}=rosterPdfEvents(rpdf.grid, rpdf.mode||"utc"); rpdf.evs=evs; rpdf.skipped=skipped }
 async function readRosterPdf(file){
   rpdfBusy="Reading "+file.name+"…"; rpdf=null; render();
@@ -1401,7 +1407,7 @@ async function readRosterPdf(file){
     const grid=parseRosterGrid(await pdfGrid(await file.arrayBuffer()));
     rpdfBusy="";
     if(grid.year==null || !grid.days.length){ showBanner("That PDF does not look like a crew app monthly roster. Nothing was saved."); render(); return }
-    if(!window.PTTZ) await loadScript("tzdata.js?b=132");
+    if(!window.PTTZ) await loadScript("tzdata.js?b=133");
     rpdf={name:file.name, label:ymLabel(grid.year+"-"+String(grid.month+1).padStart(2,"0")), grid, mode:pdfMode(grid)};
     rpdfRun();
   }catch(e){ rpdfBusy=""; showBanner(e&&e.message==="load"?"The PDF reader could not be fetched. Connect to the internet once and try again.":"Could not read that PDF. Nothing was saved.") }
@@ -2006,7 +2012,7 @@ function viewDuty(){
   // only list removals that still hide something here (an old standby removal no longer hides the duty on its check-in)
   const gone=Object.entries(actuals).filter(([k,v])=>v&&v.hide&&v.hd===day && !(list.some(d=>d.uid===k) && (v.hk==="sby"||(!v.hk&&/^Home standby/.test(v.hl||"")))));
   const goneCard=gone.length?`<section class="card"><h2>Removed from this day</h2><ul class="gone">${gone.map(([k,v])=>`<li><span>${esc(v.hl||"Duty")}</span><button class="btn quiet" data-unhide="${esc(k)}">Restore</button></li>`).join("")}</ul><p class="note">Removed items are left out of every FDTL check. Your Flight log and pay are unchanged.</p></section>`:"";
-  return nav+sbyEdit+cards+sbCard+goneCard+changesCard(day,list)+wkCards+meters;
+  return nav+sbyEdit+cards+sbCard+goneCard+changesCard(day,list)+homeNightsCard(all, day)+wkCards+meters;
 }
 function weeklyLine(all, dayEnd){
   const now=all.wkA.rests.find(r=>r.ok && r.a<dayEnd && r.b>=dayEnd);
@@ -2214,6 +2220,43 @@ function chgText(c, report){
   const n = notice==null||c.kind==="removed" ? "" : notice<12*60 ? ` Notice ${hm(Math.max(0,notice))}, under 12 h before report, so it needed your consent.` : ` Notice ${hm(notice)} before report.`;
   const off = c.dayOff ? ` This touched a published day off, which needs your consent.` : "";
   return `Roster change, in your calendar by ${tz(c.at)}: ${esc(body)}.${n}${off}`;
+}
+// Nights at home base for the month of the day on show. A night is the night of an IST date, taken at 00:00 IST
+// (18:30Z). On duty then, or resting at a station other than base: away. Otherwise home. Nights past the end of the
+// roster are not counted.
+function homeNights(all, ym){
+  const base=(profile.base||"BOM").toUpperCase();
+  const ds=[...all.duties].sort((p,q)=>p.P.report-q.P.report);
+  const known=Math.max(0, ...ds.map(d=>d.P.signout), ...rosterEvents.map(e=>e.end||e.start||0));
+  const first=Math.min(Infinity, ...ds.map(d=>d.P.report), ...rosterEvents.map(e=>e.start||Infinity))-DAY;   // nights before the roster starts are unknown
+  const [y,m]=ym.split("-").map(Number), n=new Date(Date.UTC(y,m,0)).getUTCDate(), now=Date.now();
+  const out=[];
+  for(let i=1;i<=n;i++){
+    const t=Date.UTC(y,m-1,i,18,30);
+    if(t>known||t<first){ out.push({i, st:"?"}); continue }
+    let st="home", last=null;
+    for(const d of ds){ const X=d.hasActual?d.A:d.P; if(X.report>t) break; if(X.signout>=t){ st="away"; last=null; break } last=d }
+    if(st==="home" && last && last.restStn && last.restStn.toUpperCase()!==base) st="away";
+    out.push({i, st, past:t<=now});
+  }
+  return {base, nights:out};
+}
+function homeNightsCard(all, day){
+  const ym=day.slice(0,7), {base, nights}=homeNights(all, ym);
+  const home=nights.filter(x=>x.st==="home").length, away=nights.filter(x=>x.st==="away").length, known=home+away;
+  if(!known) return "";
+  let run=0, best=0; for(const x of nights){ run=x.st==="home"?run+1:0; best=Math.max(best,run) }
+  // last 28 nights up to today, across months
+  const all28=[]; for(let k=27;k>=0;k--){ const t=new Date(Date.now()-k*DAY), ym2=t.toISOString().slice(0,7); all28.push([ym2,+t.toISOString().slice(8,10)]) }
+  const cache={}; let h28=0, a28=0;
+  for(const [ym2,dd] of all28){ const c=cache[ym2]||(cache[ym2]=homeNights(all, ym2).nights); const x=c[dd-1]; if(x&&x.st==="home"&&x.past) h28++; else if(x&&x.st==="away"&&x.past) a28++ }
+  const pct=known?Math.round(home/known*100):0, p2=v=>String(v).padStart(2,"0");
+  return `<section class="card duty hn"><div class="dhead"><div><h2>Nights at home base</h2><p class="sub">${esc(ymLabel(ym).split(" ")[0])}${known<nights.length?` · ${known} of ${nights.length} nights rostered`:""}</p></div></div>
+    <div class="hn-dev"><div class="hn-row"><div class="hn-oled"><span>HOME · ${esc(base)}</span><b>${p2(home)}</b></div><div class="hn-oled away"><span>AWAY</span><b>${p2(away)}</b></div></div>
+      <div class="hn-bar" role="img" aria-label="${home} nights home, ${away} away"><i style="width:${pct}%"></i><u style="width:${100-pct}%"></u></div></div>
+    <div class="hn-line"><span>Longest run at home</span><b>${best} night${best===1?"":"s"}</b></div>
+    ${h28+a28?`<div class="hn-line"><span>Last 28 days</span><b>${h28} home · ${a28} away</b></div>`:""}
+  </section>`;
 }
 function changesCard(day, list){
   const cs=rosterChanges.filter(c=>utcDate(c.newStart??c.oldStart)===day && !list.some(d=>chgFor(d).includes(c)));
@@ -2692,7 +2735,7 @@ function mapCtx(view, month){ return {apx:APX||new Map(), base:(profile.base||"B
   pdfLib:async()=>{ if(!window.pdfjsLib) await loadScript("../pdfjs/pdf.min.js"); const lib=window.pdfjsLib; lib.GlobalWorkerOptions.workerSrc="../pdfjs/pdf.worker.min.js"; return lib }} }
 function openBrief(){
   if(briefOpen) return; briefOpen=true; apMap();
-  import("./brief.js?b=132").then(m=>m.openBriefMap(mapCtx("brief", monthMapData())))
+  import("./brief.js?b=133").then(m=>m.openBriefMap(mapCtx("brief", monthMapData())))
     .catch(e=>{ briefOpen=false; showBanner("The map could not open: "+(e&&e.message||e)) });
 }
 function openWorld(){
@@ -2701,7 +2744,7 @@ function openWorld(){
   if(briefOpen) return; briefOpen=true;
   const kk=calc(cur), flown=new Set(d.sectors.filter(x=>x.date).map(x=>+x.date.slice(8,10)));
   const ld=globeLoader({label:ymLabel(cur), ym:cur, routes:seen.size, apts:stns.size, mins:kk.totMin||0, flown});
-  import("./brief.js?b=132").then(m=>ld.quiet.then(()=>ld.cancelled?null:m.openBriefMap(mapCtx("month", monthMapData()))))
+  import("./brief.js?b=133").then(m=>ld.quiet.then(()=>ld.cancelled?null:m.openBriefMap(mapCtx("month", monthMapData()))))
     .then(g=>{ if(!g) briefOpen=false; ld.done() })
     .catch(()=>{ briefOpen=false; ld.done(); openGlobeOld() });
 }
@@ -2717,7 +2760,7 @@ function openGlobeOld(){   // the build 64 globe, used only if the map cannot st
     stations:[...stns.keys()].map(k=>({code:k, ...APX.get(k), home:k===base, abroad:!IN_AIRPORTS.has(k)})),
     bubble:bubbleHTML, onClose:()=>{ globe=null } };
   const kk=calc(cur), flown=new Set(d.sectors.filter(x=>x.date).map(x=>+x.date.slice(8,10)));
-  import("./world3d.js?b=132").then(m=>m.openGlobe(data)).then(g=>{ if(!g) return; globe=g; window.__globe=g; armHaptics(g.wrap) }).catch(()=>openWorld2D());
+  import("./world3d.js?b=133").then(m=>m.openGlobe(data)).then(g=>{ if(!g) return; globe=g; window.__globe=g; armHaptics(g.wrap) }).catch(()=>openWorld2D());
 }
 /* Loading screen for the globe: an eight-second motion piece, played in full on every tap.
    1 a glass bar tilts in and "Plotting November" types out (Corinthia); the gold button is pressed
@@ -2991,7 +3034,7 @@ function qualsAlert(){ try{ const q=qualsData(), w=q.warn, ahead=trainingAhead()
 
 let qIcaoLoad=false;
 function viewQuals(){
-  if(!window.PTICAO && !qIcaoLoad){ qIcaoLoad=true; loadScript("tzdata.js?b=132").then(()=>{ if(tab==="quals") render() }).catch(()=>{}) }
+  if(!window.PTICAO && !qIcaoLoad){ qIcaoLoad=true; loadScript("tzdata.js?b=133").then(()=>{ if(tab==="quals") render() }).catch(()=>{}) }
   const q=qualsData(), w=q.warn, r=recency(), ar=aeroRows(), ahead=trainingAhead(), its=q.items.map(i=>itemState(i,ahead,w));
   // due soon: everything amber or red, soonest first
   const due=[];
@@ -3780,7 +3823,7 @@ function cardPaint(keepScroll){ requestAnimationFrame(dcGrowAll); const el=docum
   el.innerHTML=cardHTML(); if(keepScroll){ const s2=el.querySelector(".dc-scroll"); if(s2) s2.scrollTop=y } cardSpy() }
 async function openCard(id, from){
   const s=findSector(id); if(!s) return;
-  if(!window.PTICAO){ try{ await loadScript("tzdata.js?b=132") }catch(e){} }
+  if(!window.PTICAO){ try{ await loadScript("tzdata.js?b=133") }catch(e){} }
   dcard={s, key:cardKey(s), from};
   let el=document.getElementById("dcard"); if(!el){ el=document.createElement("div"); el.id="dcard"; el.setAttribute("role","dialog"); el.setAttribute("aria-label","Pilot's data card"); document.body.appendChild(el) }
   el.innerHTML=cardHTML(); el.hidden=false; document.documentElement.classList.add("sheet-open"); cardSpySet(PHASES[0][0]);
@@ -4118,7 +4161,7 @@ document.addEventListener("click", e=>{
     dutyDay=t.dataset.dday; if(t.dataset.go){ tab="duty"; try{localStorage.setItem(LS_KEY+".tab",tab)}catch(_){} } render(); if(t.dataset.go) toTop();
     if(cellR && window.PTMotion&&PTMotion.ready()){ const c=document.querySelector("#view .daynav ~ section.card"); if(c) PTMotion.fromCell(cellR,c) }
     return }
-  if(t.dataset.tab==="osint"){ import("./osint.js?b=132").then(m=>m.openOsint()).catch(()=>{}); return }   // build 91: full-screen OSINT, the tab you were on stays
+  if(t.dataset.tab==="osint"){ import("./osint.js?b=133").then(m=>m.openOsint()).catch(()=>{}); return }   // build 91: full-screen OSINT, the tab you were on stays
   if(t.dataset.tab){ bannerMsg=""; tab=t.dataset.tab; try{localStorage.setItem(LS_KEY+".tab",tab)}catch(_){};
     viewChange(()=>render(),"tab"); return }
   if(t.dataset.go){ tab=t.dataset.go; render(); return }
