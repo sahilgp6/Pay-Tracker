@@ -9,6 +9,9 @@ const REEL = QS.has('reel'), CAPTURE = QS.has('capture');   // reel: 1080x1920 p
 const B = REEL ? 920 : 576, HB = B / 2;          // render buffer (overscan for roll)
 const VW = REEL ? 1080 : 800, VH = REEL ? 1920 : 800, SC = REEL ? 2.4 : 2;
 const VIEW = VW;
+// touch screens (phones): a finger steers, on-screen keys fire, boost, switch view and mute
+const TOUCH = !REEL && ((window.matchMedia && matchMedia('(pointer: coarse)').matches) || 'ontouchstart' in window);
+const MUTE_KEY = 'pw.mute';
 const FOV = 70 * Math.PI / 180;
 const FOCAL = REEL ? 360 : HB / Math.tan(FOV / 2);
 const BAYER = [0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5].map(v => (v + .5) / 16);
@@ -53,10 +56,18 @@ function makeNoise(seed) {
 const Snd = {
   ac: null, master: null, eng: null, log: [],
   mark(k) { this.log.push([+(window.__pwT || 0).toFixed(3), k]); },
+  muted: (() => { try { return localStorage.getItem(MUTE_KEY) === '1'; } catch (e) { return false; } })(),
+  setMuted(m) {
+    this.muted = !!m; try { localStorage.setItem(MUTE_KEY, this.muted ? '1' : '0'); } catch (e) {}
+    if (this.master) this.master.gain.value = this.muted ? 0 : .55;
+  },
   init() {
-    if (this.ac) return;
+    // iPhone: the context may start (or be left) suspended; every touch tries to wake it
+    if (this.ac) { if (this.ac.state !== 'running') this.ac.resume().catch(() => {}); return; }
+    try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch (e) {}   // follow the ring/silent switch
     const ac = this.ac = new (window.AudioContext || window.webkitAudioContext)();
-    this.master = ac.createGain(); this.master.gain.value = .55; this.master.connect(ac.destination);
+    if (ac.state !== 'running') ac.resume().catch(() => {});
+    this.master = ac.createGain(); this.master.gain.value = this.muted ? 0 : .55; this.master.connect(ac.destination);
     const len = ac.sampleRate * 2, buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     this.noise = buf;
@@ -169,10 +180,29 @@ function start(G) {
   const cv = document.getElementById('game');
   cv.width = VW; cv.height = VH;
   if (REEL) { const bk = document.querySelector('.back'); if (bk) bk.remove(); }
-  if (!REEL) { // touch screens have no Space key: a button cycles the camera
-    const vb = document.createElement('button'); vb.className = 'vbtn'; vb.textContent = 'VIEW';
-    vb.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); Snd.init(); setView((S.view + 1) % 3); });
-    document.body.appendChild(vb);
+  const pad = {};
+  if (TOUCH) { // touch screens: on-screen keys. Each key keeps its own finger, so you can steer and fire at once
+    document.documentElement.classList.add('pw-touch');
+    const el = document.createElement('div'); el.className = 'pad'; document.body.appendChild(el);
+    const key = (cls, label, onDown, onUp) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'pk ' + cls; b.textContent = label;
+      let id = null;
+      b.addEventListener('pointerdown', e => {
+        e.stopPropagation(); e.preventDefault(); Snd.init(); id = e.pointerId;
+        try { b.setPointerCapture(e.pointerId); } catch (err) {}
+        b.classList.add('on'); onDown && onDown();
+      });
+      const up = e => { if (e.pointerId !== id) return; id = null; b.classList.remove('on'); onUp && onUp(); };
+      b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
+      b.addEventListener('contextmenu', e => e.preventDefault());
+      el.appendChild(b); return b;
+    };
+    pad.view = key('pk-view', 'VIEW', () => setView((S.view + 1) % 3));
+    pad.mute = key('pk-mute', Snd.muted ? 'SOUND' : 'MUTE', () => { Snd.setMuted(!Snd.muted); pad.mute.textContent = Snd.muted ? 'SOUND' : 'MUTE'; });
+    if (G.kind === 'air') pad.roll = key('pk-roll', 'ROLL', () => { if (!P.rollAnim) P.rollAnim = (Math.random() < .5 ? -1 : 1) * 1e-6; });
+    if (G.kind === 'sub') pad.dive = key('pk-dive', 'DIVE', () => { P.dive = P.dive ? 0 : 1; Snd.splash(); pad.dive.textContent = P.dive ? 'SURFACE' : 'DIVE'; });
+    pad.boost = key('pk-boost', 'BOOST', () => { S.input.tboost = true; }, () => { S.input.tboost = false; });
+    pad.fire = key('pk-fire', 'FIRE', () => { S.input.tfire = true; }, () => { S.input.tfire = false; });
   }
   if (REEL) { cv.style.width = 'auto'; cv.style.height = '100vh'; cv.style.aspectRatio = '9 / 16'; }
   const ctx = cv.getContext('2d'); ctx.imageSmoothingEnabled = false;
@@ -291,9 +321,42 @@ function start(G) {
   /* ---------- input ---------- */
   const rect = () => cv.getBoundingClientRect();
   const setPtr = (cx, cy) => { const r = rect(); S.input.mx = clamp(((cx - r.left) / r.width) * 2 - 1, -1, 1); S.input.my = clamp(((cy - r.top) / r.height) * 2 - 1, -1, 1); };
-  addEventListener('pointermove', e => setPtr(e.clientX, e.clientY));
-  cv.addEventListener('pointerdown', e => { Snd.init(); setPtr(e.clientX, e.clientY); if (e.button === 2) S.input.boost = true; else S.input.down = true; });
-  addEventListener('pointerup', e => { if (e.button === 2) S.input.boost = false; else S.input.down = false; });
+  // Touch: a finger put down anywhere off the keys becomes a stick. Drag from where it landed to steer (overhead: drag the
+  // way to go, further is faster; chase and cockpit: left and right turn, up and down climb). It never fires: the FIRE key
+  // does. Only that finger moves the stick, so a thumb on FIRE or BOOST never drags the steering.
+  // A mouse works as before: point to steer, hold to fire, right button to boost.
+  const fingerish = e => e.pointerType === 'touch' || e.pointerType === 'pen';
+  let steerId = null, ox = 0, oy = 0;
+  const R = 64;   // px of drag for full stick
+  const stick = TOUCH ? document.createElement('div') : null;
+  if (stick) { stick.className = 'stick'; stick.innerHTML = '<i></i>'; document.body.appendChild(stick); }
+  const knob = (dx, dy) => { if (stick) stick.firstChild.style.transform = `translate(${dx}px,${dy}px)`; };
+  addEventListener('pointermove', e => {
+    if (!fingerish(e)) return setPtr(e.clientX, e.clientY);
+    if (e.pointerId !== steerId) return;
+    let dx = e.clientX - ox, dy = e.clientY - oy; const d = Math.hypot(dx, dy);
+    if (d > R) { dx *= R / d; dy *= R / d; }
+    S.input.mx = dx / R; S.input.my = dy / R; knob(dx, dy);
+  }, { passive: true });
+  document.addEventListener('pointerdown', e => {
+    if (!fingerish(e) || steerId != null || (e.target.closest && e.target.closest('.pk, .back'))) return;
+    Snd.init(); e.preventDefault();
+    steerId = e.pointerId; ox = e.clientX; oy = e.clientY; S.input.mx = 0; S.input.my = 0;
+    if (stick) { stick.style.left = ox + 'px'; stick.style.top = oy + 'px'; stick.classList.add('on'); knob(0, 0); }
+  });
+  cv.addEventListener('pointerdown', e => {
+    if (fingerish(e)) return;
+    Snd.init(); setPtr(e.clientX, e.clientY); if (e.button === 2) S.input.boost = true; else S.input.down = true;
+  });
+  const release = (e, cancel) => {
+    if (e.pointerId === steerId) { steerId = null; if (stick) stick.classList.remove('on'); return; }
+    if (fingerish(e)) return;
+    if (cancel) { S.input.down = false; S.input.boost = false; } else if (e.button === 2) S.input.boost = false; else S.input.down = false;
+  };
+  addEventListener('pointerup', e => release(e, false));
+  addEventListener('pointercancel', e => release(e, true));
+  addEventListener('blur', () => { S.input.down = S.input.boost = S.input.tfire = S.input.tboost = false; S.input.keys = {}; });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && Snd.ac && Snd.ac.state !== 'running') Snd.ac.resume().catch(() => {}); });
   cv.addEventListener('contextmenu', e => e.preventDefault());
   addEventListener('keydown', e => {
     Snd.init(); S.input.keys[e.code] = true;
@@ -302,14 +365,14 @@ function start(G) {
     if (e.code === 'KeyQ' && G.kind === 'air' && !P.rollAnim) P.rollAnim = -1e-6;
     if (e.code === 'KeyE' && G.kind === 'air' && !P.rollAnim) P.rollAnim = 1e-6;
     if (e.code === 'KeyC' && G.kind === 'sub') { P.dive = P.dive ? 0 : 1; Snd.splash(); }
-    if (e.code === 'KeyM') Snd.master && (Snd.master.gain.value = Snd.master.gain.value ? 0 : .55);
+    if (e.code === 'KeyM') { Snd.setMuted(!Snd.muted); if (pad.mute) pad.mute.textContent = Snd.muted ? 'SOUND' : 'MUTE'; }
   });
   addEventListener('keyup', e => { S.input.keys[e.code] = false; });
   // URL params for capture: ?view=1&auto=1
   const qp = new URLSearchParams(location.search);
   if (qp.has('view')) S.view = +qp.get('view');
   const AUTO = qp.has('auto');
-  function setView(v) { if (v === S.view) return; S.view = v; S.swT = .3; Snd.view(); if (v !== 0) { S.cam.yaw = P.yaw; } }
+  function setView(v) { if (v === S.view) return; S.view = v; S.hintT = S.t; S.swT = .3; Snd.view(); if (v !== 0) { S.cam.yaw = P.yaw; } }
 
   /* ---------- enemies ---------- */
   const er = rng((G.seed || 1) * 31 + 7);
@@ -389,9 +452,13 @@ function start(G) {
     const I = S.input, K = I.keys;
     const kx = (K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0);
     const ky = (K.KeyS || K.ArrowDown ? 1 : 0) - (K.KeyW || K.ArrowUp ? 1 : 0);
-    const boost = I.boost || K.ShiftLeft || K.ShiftRight;
-    let firing = I.down || K.KeyF || K.Enter;
+    const boost = I.boost || I.tboost || K.ShiftLeft || K.ShiftRight;
+    let firing = I.down || I.tfire || K.KeyF || K.Enter;
     let mx = I.mx, my = I.my;
+    if (TOUCH && steerId == null) {   // finger lifted: chase and cockpit fly straight and level; overhead keeps going the same way
+      if (S.view === 0) { mx = Math.cos(P.yaw) * .6; my = Math.sin(P.yaw) * .6; } else { mx = 0; my = 0; }
+      I.mx = mx; I.my = my;
+    }
     if (AUTO) { mx = Math.sin(S.t * .4) * .45; my = Math.sin(S.t * .23) * .25; firing = S.enemies.some(e => Math.hypot(wrapD(e.x - P.x), wrapD(e.y - P.y)) < G.weapon.range * .8); }
     const top = S.view === 0;
     P.cool -= dt; P.recoil = Math.max(0, P.recoil - dt * 4);
@@ -622,7 +689,7 @@ function start(G) {
     drawSpriteTop(SPR.top, P.x, P.y, P.yaw, G.topSize, alt, 0, P2S, G.kind === 'air' || G.kind === 'heli', P.roll + P.rollAnim);
     lctx.globalAlpha = 1;
     if (G.kind === 'heli') { const [sx, sy] = P2S(P.x, P.y); drawRotorTop(sx, sy, G.topSize * .62); }
-    if (G.kind === 'air' && (S.input.boost || S.input.keys.ShiftLeft)) drawBurnerTop(P2S);
+    if (G.kind === 'air' && (S.input.boost || S.input.tboost || S.input.keys.ShiftLeft)) drawBurnerTop(P2S);
   }
   function drawSpriteTop(im, x, y, yaw, size, alt, hit, P2S, flies, roll = 0) {
     if (!im) return;
@@ -863,12 +930,16 @@ function start(G) {
     const v = S.view;
     if (REEL) { if (v === 2) { ctx.save(); ctx.setTransform(CK.k, 0, 0, CK.k, CK.ox, CK.oy); drawCockpitHUD(); ctx.restore(); } return; }
     // hint bar
-    const hint = G.hints[v];
+    const TH = ['DRAG THE WAY TO GO · HOLD FIRE TO SHOOT', 'DRAG TO TURN' + (G.kind === 'air' || G.kind === 'heli' ? ', UP AND DOWN TO CLIMB' : '') + ' · HOLD FIRE', 'DRAG TO AIM · HOLD FIRE'];
+    const hint = TOUCH ? (S.t - (S.hintT || 0) < 5 ? TH[v] : '') : G.hints[v];
+    if (!hint) { if (v === 2) return drawCockpitHUD(); }
+    if (hint) {
     ctx.font = `11px ${FONT}`;
     const w = ctx.measureText(hint).width + 22, hy = v === 2 ? 10 : VIEW - 30;
     ctx.fillStyle = 'rgba(12,16,26,.78)'; ctx.fillRect(VIEW / 2 - w / 2 | 0, hy, w | 0, 20);
     ctx.strokeStyle = 'rgba(255,255,255,.15)'; ctx.strokeRect((VIEW / 2 - w / 2 | 0) + .5, hy + .5, (w | 0) - 1, 19);
     txt(hint, VIEW / 2, hy + 14, 11, '#dfe7f2', 'center');
+    }
     if (v === 2) return drawCockpitHUD();
     // title, score, hp
     const y0 = 18;
@@ -1080,7 +1151,7 @@ function start(G) {
     ctx.globalAlpha = 1;
     // afterburner / exhaust
     if (G.kind === 'air') {
-      const bst = S.input.boost || S.input.keys.ShiftLeft;
+      const bst = S.input.boost || S.input.tboost || S.input.keys.ShiftLeft;
       for (const ex of G.exhaust || [[-.12, .2], [.12, .2]]) {
         const x = ex[0] * w, y = ex[1] * h, L = ((bst ? 60 : 18) + Math.random() * (bst ? 26 : 6)) * SC / 2;
         for (let k = 0; k < 4; k++) {
