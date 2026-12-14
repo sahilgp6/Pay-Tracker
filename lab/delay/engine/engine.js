@@ -181,11 +181,14 @@ function start(G) {
   cv.width = VW; cv.height = VH;
   if (REEL) { const bk = document.querySelector('.back'); if (bk) bk.remove(); }
   const pad = {};
-  if (TOUCH) { // touch screens: on-screen keys. Each key keeps its own finger, so you can steer and fire at once
+  if (TOUCH) { // phones: a handheld-style deck under the game. Analog stick on the left, round keys on the right,
+               // shoulder keys and small keys along the bottom. Each key keeps its own finger, so you can steer and fire at once.
     document.documentElement.classList.add('pw-touch');
-    const el = document.createElement('div'); el.className = 'pad'; document.body.appendChild(el);
-    const key = (cls, label, onDown, onUp) => {
-      const b = document.createElement('button'); b.type = 'button'; b.className = 'pk ' + cls; b.textContent = label;
+    const deck = document.createElement('div'); deck.className = 'deck';
+    deck.innerHTML = '<div class="joy" aria-label="Stick"><div class="gate"></div><div class="cap"><i></i></div></div><div class="minis"></div>';
+    document.body.appendChild(deck);
+    const key = (cls, label, onDown, onUp, where = deck) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'pk ' + cls; b.innerHTML = '<span>' + label + '</span>';
       let id = null;
       b.addEventListener('pointerdown', e => {
         e.stopPropagation(); e.preventDefault(); Snd.init(); id = e.pointerId;
@@ -195,14 +198,18 @@ function start(G) {
       const up = e => { if (e.pointerId !== id) return; id = null; b.classList.remove('on'); onUp && onUp(); };
       b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
       b.addEventListener('contextmenu', e => e.preventDefault());
-      el.appendChild(b); return b;
+      where.appendChild(b); return b;
     };
-    pad.view = key('pk-view', 'VIEW', () => setView((S.view + 1) % 3));
-    pad.mute = key('pk-mute', Snd.muted ? 'SOUND' : 'MUTE', () => { Snd.setMuted(!Snd.muted); pad.mute.textContent = Snd.muted ? 'SOUND' : 'MUTE'; });
-    if (G.kind === 'air') pad.roll = key('pk-roll', 'ROLL', () => { if (!P.rollAnim) P.rollAnim = (Math.random() < .5 ? -1 : 1) * 1e-6; });
-    if (G.kind === 'sub') pad.dive = key('pk-dive', 'DIVE', () => { P.dive = P.dive ? 0 : 1; Snd.splash(); pad.dive.textContent = P.dive ? 'SURFACE' : 'DIVE'; });
-    pad.boost = key('pk-boost', 'BOOST', () => { S.input.tboost = true; }, () => { S.input.tboost = false; });
+    const label = (b, t) => { b.firstChild.textContent = t; };
+    const minis = deck.querySelector('.minis');
     pad.fire = key('pk-fire', 'FIRE', () => { S.input.tfire = true; }, () => { S.input.tfire = false; });
+    pad.boost = key('pk-boost', 'BOOST', () => { S.input.tboost = true; }, () => { S.input.tboost = false; });
+    pad.view = key('pk-view sh sh-r', 'VIEW', () => setView((S.view + 1) % 3));
+    if (G.kind === 'air') pad.roll = key('pk-roll sh sh-l', 'ROLL', () => { if (!P.rollAnim) P.rollAnim = (S.input.mx < 0 ? -1 : 1) * 1e-6; });
+    if (G.kind === 'sub') pad.dive = key('pk-dive sh sh-l', 'DIVE', () => { P.dive = P.dive ? 0 : 1; Snd.splash(); label(pad.dive, P.dive ? 'SURFACE' : 'DIVE'); });
+    pad.games = key('pk-mini', 'GAMES', () => { document.documentElement.classList.add('fd-out'); setTimeout(() => { location.href = '../index.html'; }, 240); }, null, minis);
+    pad.mute = key('pk-mini', Snd.muted ? 'SOUND' : 'MUTE', () => { Snd.setMuted(!Snd.muted); label(pad.mute, Snd.muted ? 'SOUND' : 'MUTE'); }, null, minis);
+    pad.label = label;
   }
   if (REEL) { cv.style.width = 'auto'; cv.style.height = '100vh'; cv.style.aspectRatio = '9 / 16'; }
   const ctx = cv.getContext('2d'); ctx.imageSmoothingEnabled = false;
@@ -321,35 +328,37 @@ function start(G) {
   /* ---------- input ---------- */
   const rect = () => cv.getBoundingClientRect();
   const setPtr = (cx, cy) => { const r = rect(); S.input.mx = clamp(((cx - r.left) / r.width) * 2 - 1, -1, 1); S.input.my = clamp(((cy - r.top) / r.height) * 2 - 1, -1, 1); };
-  // Touch: a finger put down anywhere off the keys becomes a stick. Drag from where it landed to steer (overhead: drag the
-  // way to go, further is faster; chase and cockpit: left and right turn, up and down climb). It never fires: the FIRE key
-  // does. Only that finger moves the stick, so a thumb on FIRE or BOOST never drags the steering.
+  // Touch: the analog stick on the deck. Its value is the thumb's offset from the stick's centre, -1..1 each way, and it
+  // springs back to the centre when you let go. Overhead: push the way to go (further is faster). Chase and cockpit:
+  // left and right turn; like a flight stick, pull back (down) for nose up and push forward (up) for nose down.
   // A mouse works as before: point to steer, hold to fire, right button to boost.
   const fingerish = e => e.pointerType === 'touch' || e.pointerType === 'pen';
-  let steerId = null, ox = 0, oy = 0;
-  const R = 64;   // px of drag for full stick
-  const stick = TOUCH ? document.createElement('div') : null;
-  if (stick) { stick.className = 'stick'; stick.innerHTML = '<i></i>'; document.body.appendChild(stick); }
-  const knob = (dx, dy) => { if (stick) stick.firstChild.style.transform = `translate(${dx}px,${dy}px)`; };
-  addEventListener('pointermove', e => {
-    if (!fingerish(e)) return setPtr(e.clientX, e.clientY);
-    if (e.pointerId !== steerId) return;
-    let dx = e.clientX - ox, dy = e.clientY - oy; const d = Math.hypot(dx, dy);
+  let steerId = null;
+  const joy = TOUCH ? document.querySelector('.deck .joy') : null, cap = joy && joy.querySelector('.cap');
+  const joyMove = e => {
+    const r = joy.getBoundingClientRect(), R = r.width * .34;
+    let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2); const d = Math.hypot(dx, dy);
     if (d > R) { dx *= R / d; dy *= R / d; }
-    S.input.mx = dx / R; S.input.my = dy / R; knob(dx, dy);
-  }, { passive: true });
-  document.addEventListener('pointerdown', e => {
-    if (!fingerish(e) || steerId != null || (e.target.closest && e.target.closest('.pk, .back'))) return;
-    Snd.init(); e.preventDefault();
-    steerId = e.pointerId; ox = e.clientX; oy = e.clientY; S.input.mx = 0; S.input.my = 0;
-    if (stick) { stick.style.left = ox + 'px'; stick.style.top = oy + 'px'; stick.classList.add('on'); knob(0, 0); }
-  });
+    S.input.mx = dx / R; S.input.my = dy / R; cap.style.transform = `translate(${dx}px,${dy}px)`;
+  };
+  if (joy) {
+    joy.addEventListener('pointerdown', e => {
+      e.preventDefault(); e.stopPropagation(); Snd.init();
+      if (steerId != null) return;
+      steerId = e.pointerId; try { joy.setPointerCapture(e.pointerId); } catch (err) {}
+      joy.classList.add('on'); joyMove(e);
+    });
+    joy.addEventListener('pointermove', e => { if (e.pointerId === steerId) joyMove(e); });
+    const joyUp = e => { if (e.pointerId !== steerId) return; steerId = null; joy.classList.remove('on'); cap.style.transform = ''; };
+    joy.addEventListener('pointerup', joyUp); joy.addEventListener('pointercancel', joyUp); joy.addEventListener('lostpointercapture', joyUp);
+  }
+  addEventListener('pointermove', e => { if (!fingerish(e)) setPtr(e.clientX, e.clientY); }, { passive: true });
   cv.addEventListener('pointerdown', e => {
     if (fingerish(e)) return;
     Snd.init(); setPtr(e.clientX, e.clientY); if (e.button === 2) S.input.boost = true; else S.input.down = true;
   });
   const release = (e, cancel) => {
-    if (e.pointerId === steerId) { steerId = null; if (stick) stick.classList.remove('on'); return; }
+    if (e.pointerId === steerId) return;
     if (fingerish(e)) return;
     if (cancel) { S.input.down = false; S.input.boost = false; } else if (e.button === 2) S.input.boost = false; else S.input.down = false;
   };
@@ -365,7 +374,7 @@ function start(G) {
     if (e.code === 'KeyQ' && G.kind === 'air' && !P.rollAnim) P.rollAnim = -1e-6;
     if (e.code === 'KeyE' && G.kind === 'air' && !P.rollAnim) P.rollAnim = 1e-6;
     if (e.code === 'KeyC' && G.kind === 'sub') { P.dive = P.dive ? 0 : 1; Snd.splash(); }
-    if (e.code === 'KeyM') { Snd.setMuted(!Snd.muted); if (pad.mute) pad.mute.textContent = Snd.muted ? 'SOUND' : 'MUTE'; }
+    if (e.code === 'KeyM') { Snd.setMuted(!Snd.muted); if (pad.mute) pad.label(pad.mute, Snd.muted ? 'SOUND' : 'MUTE'); }
   });
   addEventListener('keyup', e => { S.input.keys[e.code] = false; });
   // URL params for capture: ?view=1&auto=1
@@ -476,7 +485,7 @@ function start(G) {
         lift = 0;
         if (kx) steer = kx;
       } else {
-        steer = Math.abs(mx) > .04 ? mx * 1.25 : 0; lift = -my;
+        steer = Math.abs(mx) > .04 ? mx * 1.25 : 0; lift = TOUCH ? my : -my;   // touch stick: pull down = nose up
         if (kx) steer = kx;
       }
       if (ky) lift = -ky;
@@ -930,7 +939,7 @@ function start(G) {
     const v = S.view;
     if (REEL) { if (v === 2) { ctx.save(); ctx.setTransform(CK.k, 0, 0, CK.k, CK.ox, CK.oy); drawCockpitHUD(); ctx.restore(); } return; }
     // hint bar
-    const TH = ['DRAG THE WAY TO GO · HOLD FIRE TO SHOOT', 'DRAG TO TURN' + (G.kind === 'air' || G.kind === 'heli' ? ', UP AND DOWN TO CLIMB' : '') + ' · HOLD FIRE', 'DRAG TO AIM · HOLD FIRE'];
+    const TH = ['PUSH THE STICK THE WAY TO GO', 'STICK LEFT AND RIGHT TO TURN' + (G.kind === 'air' || G.kind === 'heli' ? ' · PULL BACK TO CLIMB' : ''), 'STICK TO AIM' + (G.kind === 'air' || G.kind === 'heli' ? ' · PULL BACK TO CLIMB' : '')];
     const hint = TOUCH ? (S.t - (S.hintT || 0) < 5 ? TH[v] : '') : G.hints[v];
     if (!hint) { if (v === 2) return drawCockpitHUD(); }
     if (hint) {
