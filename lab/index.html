@@ -281,16 +281,16 @@ footer{font-size:11.5px;color:var(--muted);display:flex;justify-content:space-be
 <script>/* intro on a fresh open: cover the page until it starts, so the app does not flash first; give up after 3 s if it cannot load */
 try{ if(localStorage.getItem("crewpaylog.lab.intro")!=="off" && !/[?&]nointro/.test(location.search)){ document.documentElement.classList.add("pti-wait"); setTimeout(()=>document.documentElement.classList.remove("pti-wait"),3000) } }catch(e){}</script>
 <style>html.pti-wait::after{content:"";position:fixed;inset:0;z-index:2147482000;background:#f5f2ea}@media (prefers-color-scheme:dark){html.pti-wait::after{background:#10141b}}</style>
-<link rel="stylesheet" href="lab.css?b=122">
-<script src="intro.js?b=122" defer></script>
+<link rel="stylesheet" href="lab.css?b=123">
+<script src="intro.js?b=123" defer></script>
 <script src="vendor/gsap/gsap.min.js" defer></script>
 <script src="vendor/gsap/MotionPathPlugin.min.js" defer></script>
 <script src="vendor/gsap/DrawSVGPlugin.min.js" defer></script>
 <script src="vendor/lenis/lenis.min.js" defer></script>
-<script src="mapdata.js?b=122"></script>
-<script src="motion.js?b=122" defer></script>
-<script src="lab.js?b=122"></script>
-<script type="module" src="field.js?b=122"></script>
+<script src="mapdata.js?b=123"></script>
+<script src="motion.js?b=123" defer></script>
+<script src="lab.js?b=123"></script>
+<script type="module" src="field.js?b=123"></script>
 </head>
 <body>
 <div class="wrap">
@@ -955,7 +955,7 @@ function viewChange(fn, dir){
 // get the 3D globe ready in the background once the app is idle, so tapping the map opens it at once
 let globeWarm=false;
 function warmGlobe(){ if(globeWarm || !document.querySelector(".mapbox")) return; globeWarm=true;
-  const go=()=>import("./world3d.js?b=122").then(m=>m.prewarm&&m.prewarm(matchMedia("(prefers-color-scheme: dark)").matches)).catch(()=>{ globeWarm=false });
+  const go=()=>import("./world3d.js?b=123").then(m=>m.prewarm&&m.prewarm(matchMedia("(prefers-color-scheme: dark)").matches)).catch(()=>{ globeWarm=false });
   (window.requestIdleCallback||((f)=>setTimeout(f,1200)))(go,{timeout:4000}) }
 
 /* ---------- Weather where you land, on the take-home card ----------
@@ -1101,15 +1101,15 @@ const SKY=(()=>{
    the reported direction, the cloud layers settle at their heights, and the TAF's change groups wipe across its
    validity, with a gold mark at your landing time. Informational only: not a substitute for the official briefing. */
 // build 91: keep the OSINT feeds fresh for offline use (quiet; only when online, a few seconds after start)
-setTimeout(()=>{ if(navigator.onLine!==false) import("./osint.js?b=122").then(m=>m.refreshSmall()).catch(()=>{}) }, 6000);
+setTimeout(()=>{ if(navigator.onLine!==false) import("./osint.js?b=123").then(m=>m.refreshSmall()).catch(()=>{}) }, 6000);
 // build 93: the Telegram briefs show weather for my next airports; only their ICAO codes go to my relay (no times, flights or roster)
-async function osintStations(){ try{ if(navigator.onLine===false) return; if(!window.PTICAO) await loadScript("tzdata.js?b=122");
+async function osintStations(){ try{ if(navigator.onLine===false) return; if(!window.PTICAO) await loadScript("tzdata.js?b=123");
   const ids=[...new Set(wxStations().map(l=>icaoOf(l.stn)).filter(Boolean))].slice(0,8), key=ids.join(",");
   if(key===localStorage.getItem(LS_KEY+".osst") && Date.now()-(+localStorage.getItem(LS_KEY+".osstT")||0)<6*HR) return;
   const r=await fetch("https://pt-osint.sahilgp6.workers.dev/stations",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({icao:ids})});
   if(r.ok){ localStorage.setItem(LS_KEY+".osst",key); localStorage.setItem(LS_KEY+".osstT",String(Date.now())) } }catch(e){} }
 setTimeout(osintStations, 9000); addEventListener("online",()=>setTimeout(osintStations,3000));
-addEventListener("online",()=>import("./osint.js?b=122").then(m=>m.refreshSmall()).catch(()=>{}));
+addEventListener("online",()=>import("./osint.js?b=123").then(m=>m.refreshSmall()).catch(()=>{}));
 const WXRELAY_DEFAULT="https://pt-wx.sahilgp6.workers.dev";   // your Cloudflare relay (answers only sahilgp6.github.io)
 const wxRelay=()=>{ try{ return localStorage.getItem(LS_KEY+".wxrelay")||WXRELAY_DEFAULT }catch(e){ return WXRELAY_DEFAULT } };
 let MT={at:0, data:{}, busy:false, err:""};
@@ -1120,7 +1120,7 @@ function wxStations(){
   return [...seen.values()];
 }
 async function metarFetch(force){
-  if(!window.PTICAO) await loadScript("tzdata.js?b=122");
+  if(!window.PTICAO) await loadScript("tzdata.js?b=123");
   const relay=wxRelay(), legs=wxStations(), ids=legs.map(l=>icaoOf(l.stn)).filter(Boolean);
   if(!relay){ MT.err="relay"; return }
   if(!ids.length || MT.busy || !navigator.onLine) return;
@@ -1216,7 +1216,7 @@ function wxSheetPaint(animate){
   if(body.dataset.h===html) return; body.dataset.h=html; body.innerHTML=html; if(animate!==false) wxSheetMotion(body);
 }
 async function openWx(){
-  if(!window.PTICAO){ try{ await loadScript("tzdata.js?b=122") }catch(e){} }   // airport codes first, so no card says "no ICAO code"
+  if(!window.PTICAO){ try{ await loadScript("tzdata.js?b=123") }catch(e){} }   // airport codes first, so no card says "no ICAO code"
   $("#sheetBody").dataset.h=""; openSheet({kind:"wx"}); metarFetch(false);
 }
 
@@ -1393,7 +1393,7 @@ function rosterPdfEvents(grid, mode){
   return {evs:kept, skipped:skipped.filter(inMonth)};
 }
 window.__sky={peek:()=>SKY.peek(), legs:()=>wxLegs()};
-window.__rpdf={parse:async (buf,mode)=>{ await loadScript("tzdata.js?b=122"); const g=parseRosterGrid(await pdfGrid(buf)); return {mode:mode||pdfMode(g), ...rosterPdfEvents(g, mode||pdfMode(g)||"utc")} }, grid:async buf=>parseRosterGrid(await pdfGrid(buf))};
+window.__rpdf={parse:async (buf,mode)=>{ await loadScript("tzdata.js?b=123"); const g=parseRosterGrid(await pdfGrid(buf)); return {mode:mode||pdfMode(g), ...rosterPdfEvents(g, mode||pdfMode(g)||"utc")} }, grid:async buf=>parseRosterGrid(await pdfGrid(buf))};
 function rpdfRun(){ const {evs, skipped}=rosterPdfEvents(rpdf.grid, rpdf.mode||"utc"); rpdf.evs=evs; rpdf.skipped=skipped }
 async function readRosterPdf(file){
   rpdfBusy="Reading "+file.name+"…"; rpdf=null; render();
@@ -1401,7 +1401,7 @@ async function readRosterPdf(file){
     const grid=parseRosterGrid(await pdfGrid(await file.arrayBuffer()));
     rpdfBusy="";
     if(grid.year==null || !grid.days.length){ showBanner("That PDF does not look like a crew app monthly roster. Nothing was saved."); render(); return }
-    if(!window.PTTZ) await loadScript("tzdata.js?b=122");
+    if(!window.PTTZ) await loadScript("tzdata.js?b=123");
     rpdf={name:file.name, label:ymLabel(grid.year+"-"+String(grid.month+1).padStart(2,"0")), grid, mode:pdfMode(grid)};
     rpdfRun();
   }catch(e){ rpdfBusy=""; showBanner(e&&e.message==="load"?"The PDF reader could not be fetched. Connect to the internet once and try again.":"Could not read that PDF. Nothing was saved.") }
@@ -2504,8 +2504,8 @@ function mapCard(d){
   return `<section class="card mapc"><div class="dhead"><h2>${esc(ymLabel(cur).split(" ")[0])} in the air</h2><span class="badge">${seen.size} route${seen.size===1?"":"s"}${abroadN?` · ${abroadN} abroad`:""}</span></div>
     <div class="mapbox" role="img" aria-label="This month's routes"><svg viewBox="${vx.toFixed(0)} ${vy.toFixed(0)} ${w.toFixed(0)} ${h.toFixed(0)}" preserveAspectRatio="xMidYMid slice">
       <path class="land" d="${PTMAP.land}"/><path class="india" d="${PTMAP.india}"/>${arcs}${dots}</svg></div>
-    <div role="button" tabindex="0" class="mapbrief press" data-world="1"><span>Month map<small>Your routes this month, with the 737s flying them</small></span><span aria-hidden="true">›</span></div>
-    <div role="button" tabindex="0" class="mapbrief press" data-brief="1"><span>Briefing map<small>NOTAMs, weather and winds from your briefings · works offline</small></span><span aria-hidden="true">›</span></div></section>`;
+    <div role="button" tabindex="0" class="mapbrief press" data-world="1"><span>Month map</span><span aria-hidden="true">›</span></div>
+    <div role="button" tabindex="0" class="mapbrief press" data-brief="1"><span>Briefing map</span><span aria-hidden="true">›</span></div></section>`;
 }
 /* ---------- Full-screen route map (lab revamp) ----------
    Opens from the map card. Pinch or drag to move about the whole network, Gulf to Southeast Asia. Every route flown
@@ -2690,7 +2690,7 @@ function mapCtx(view, month){ return {apx:APX||new Map(), base:(profile.base||"B
   pdfLib:async()=>{ if(!window.pdfjsLib) await loadScript("../pdfjs/pdf.min.js"); const lib=window.pdfjsLib; lib.GlobalWorkerOptions.workerSrc="../pdfjs/pdf.worker.min.js"; return lib }} }
 function openBrief(){
   if(briefOpen) return; briefOpen=true; apMap();
-  import("./brief.js?b=122").then(m=>m.openBriefMap(mapCtx("brief", monthMapData())))
+  import("./brief.js?b=123").then(m=>m.openBriefMap(mapCtx("brief", monthMapData())))
     .catch(e=>{ briefOpen=false; showBanner("The map could not open: "+(e&&e.message||e)) });
 }
 function openWorld(){
@@ -2699,7 +2699,7 @@ function openWorld(){
   if(briefOpen) return; briefOpen=true;
   const kk=calc(cur), flown=new Set(d.sectors.filter(x=>x.date).map(x=>+x.date.slice(8,10)));
   const ld=globeLoader({label:ymLabel(cur), ym:cur, routes:seen.size, apts:stns.size, mins:kk.totMin||0, flown});
-  import("./brief.js?b=122").then(m=>ld.quiet.then(()=>ld.cancelled?null:m.openBriefMap(mapCtx("month", monthMapData()))))
+  import("./brief.js?b=123").then(m=>ld.quiet.then(()=>ld.cancelled?null:m.openBriefMap(mapCtx("month", monthMapData()))))
     .then(g=>{ if(!g) briefOpen=false; ld.done() })
     .catch(()=>{ briefOpen=false; ld.done(); openGlobeOld() });
 }
@@ -2715,7 +2715,7 @@ function openGlobeOld(){   // the build 64 globe, used only if the map cannot st
     stations:[...stns.keys()].map(k=>({code:k, ...APX.get(k), home:k===base, abroad:!IN_AIRPORTS.has(k)})),
     bubble:bubbleHTML, onClose:()=>{ globe=null } };
   const kk=calc(cur), flown=new Set(d.sectors.filter(x=>x.date).map(x=>+x.date.slice(8,10)));
-  import("./world3d.js?b=122").then(m=>m.openGlobe(data)).then(g=>{ if(!g) return; globe=g; window.__globe=g; armHaptics(g.wrap) }).catch(()=>openWorld2D());
+  import("./world3d.js?b=123").then(m=>m.openGlobe(data)).then(g=>{ if(!g) return; globe=g; window.__globe=g; armHaptics(g.wrap) }).catch(()=>openWorld2D());
 }
 /* Loading screen for the globe: an eight-second motion piece, played in full on every tap.
    1 a glass bar tilts in and "Plotting November" types out (Corinthia); the gold button is pressed
@@ -2989,7 +2989,7 @@ function qualsAlert(){ try{ const q=qualsData(), w=q.warn, ahead=trainingAhead()
 
 let qIcaoLoad=false;
 function viewQuals(){
-  if(!window.PTICAO && !qIcaoLoad){ qIcaoLoad=true; loadScript("tzdata.js?b=122").then(()=>{ if(tab==="quals") render() }).catch(()=>{}) }
+  if(!window.PTICAO && !qIcaoLoad){ qIcaoLoad=true; loadScript("tzdata.js?b=123").then(()=>{ if(tab==="quals") render() }).catch(()=>{}) }
   const q=qualsData(), w=q.warn, r=recency(), ar=aeroRows(), ahead=trainingAhead(), its=q.items.map(i=>itemState(i,ahead,w));
   // due soon: everything amber or red, soonest first
   const due=[];
@@ -3015,10 +3015,9 @@ function viewQuals(){
     ${recRow("90 days","3 takeoffs and 3 landings as PF",r.s90,r.u90,r.d90,b90)}
     ${recRow("30 days","An operating sector, or a sim takeoff and landing as PF",r.s30,r.u30,r.d30,b30)}
     <h3 class="qgrp">Added by hand</h3>
-    <p class="qnote">For the simulator, or landings from before you used the data card.</p>
     ${exRows}<div class="btns"><button class="btn quiet" data-qxadd="1">Add takeoffs and landings</button></div></section>`;
   // aerodromes
-  const aeroCard = `<section class="card"><h2>Category C aerodromes</h2><p class="sub">Competence lasts 12 months from your last operation there.</p>
+  const aeroCard = `<section class="card"><h2>Category C aerodromes</h2>
     ${ar.map(a=>`<div class="qrow"><span class="grow"><span class="t">${esc(a.icao)}${a.ia?` · ${esc(a.ia)}`:""}${a.city?` <span class="qcity">${esc(a.city)}</span>`:""}</span>
       <span class="s">${a.last?`Last operated ${esc(fmtDay(a.last))}${a.src==="log"?" (from your log)":""} · until ${esc(fmtDay(a.until))}`:"No operation logged yet. Enter your last one."}</span></span>${qChip(a.st,a.until?(a.d<0?"Lapsed":`${a.d} day${a.d===1?"":"s"}`):"Unknown")}</div>
       <div class="qaedit"><label class="f">Last operated (if not in the log)<input class="in" type="date" id="qa-${esc(a.icao)}" data-qalast="${esc(a.icao)}" value="${esc(a.manual)}"></label><button class="del" data-qadel="${esc(a.icao)}" aria-label="Stop tracking ${esc(a.icao)}">×</button></div>`).join("")}
@@ -3028,7 +3027,7 @@ function viewQuals(){
   const upload = qBusy ? `<span class="muted">${esc(qBusy)}</span>` : `<label class="btn${q.items.length?" quiet":""}" for="qualsPdf" style="display:inline-flex;align-items:center">${q.items.length?"Upload a newer card":"Upload card PDF"}</label><input type="file" id="qualsPdf" accept=".pdf,application/pdf" hidden> <button type="button" class="btn quiet" data-pastepdf="#qualsPdf">Paste PDF</button>`;
   const chg = q.changes&&q.changes.length ? `<div class="banner"><span><b>Changes from the last upload</b><ul class="qchg">${q.changes.map(c=>`<li>${esc(c)}</li>`).join("")}</ul></span><button class="btn ghost" data-qchgclear="1">Done</button></div>` : "";
   const cardCard = `<section class="card"><h2>Competency card</h2>
-    <p class="sub">${q.items.length?`Card dated ${esc(q.cardDate?fmtDay(q.cardDate):"unknown")}${q.loaded?` · read ${esc(fmtDay(q.loaded.slice(0,10)))}`:""}.`:"Upload the card PDF. Only each item's name and dates are kept, on this phone."} Each upload replaces the card data.</p>
+    ${q.items.length?`<p class="sub">Card dated ${esc(q.cardDate?fmtDay(q.cardDate):"unknown")}${q.loaded?` · read ${esc(fmtDay(q.loaded.slice(0,10)))}`:""}.</p>`:""}
     ${chg}<div class="btns">${upload}</div>
     ${groups.map(g=>`<h3 class="qgrp">${esc(g.g)}</h3>${g.L.map(i=>`<div class="qrow"><span class="grow"><span class="t">${esc(qLabel(i.label))}</span><span class="s">${i.to?(i.forever?`Valid to ${esc(fmtDay(i.to))}`:`Valid to ${esc(fmtDay(i.to))}${i.from?` · from ${esc(fmtDay(i.from))}`:""}`):i.na?"Not applicable":"No date on the card"}</span></span>
       <span class="qchips">${qChip(i.st,i.txt)}${i.rn?`<span class="fchip ok">Course ${esc(fmtDay(i.rn.d).replace(/ \d{4}$/,""))}</span>`:""}</span></div>`).join("")}`).join("")}</section>`;
@@ -3036,7 +3035,7 @@ function viewQuals(){
   return dueCard+recCard+aeroCard+cardCard+foot;
 }
 function qualsSetupCard(){ const w=qualsData().warn, f=(k,l)=>`<label class="f">${l}<input class="in n" id="qw-${k}" data-qw="${k}" value="${w[k]}" inputmode="numeric"></label>`;
-  return `<section class="card"><h2>Quals warnings</h2><p class="sub">Days before something runs out when the Quals tab turns amber, then red.</p>
+  return `<section class="card"><h2>Quals warnings</h2>
     <div class="grid2">${f("qa","Card and aerodromes, amber")}${f("qr","Card and aerodromes, red")}${f("ra","Recency, amber")}${f("rr","Recency, red")}</div></section>` }
 function qualsClick(t){
   if(t.dataset.qxadd!=null){ qualsData().extra.push({id:uid(), date:isoToday(), sim:false, to:1, ldg:1}); queueProfile(); render(); return true }
@@ -3265,7 +3264,7 @@ function islSample(k){
   if(k==="backup") return islBackupN();
 }
 function islSetupCard(){
-  return `<section class="card"><h2>Island notifications</h2><p class="sub">They grow out of the top of the screen while the app is open. Tap one to open it, swipe it up to dismiss.</p>
+  return `<section class="card"><h2>Island notifications</h2>
     ${ISL_KINDS.map(([k,l])=>`<div class="islset"><label class="islchk"><input type="checkbox" id="isl-${k}" data-islk="${k}"${islOn(k)?" checked":""}><span>${esc(l)}</span></label><button class="btn quiet" data-islprev="${k}">Preview</button></div>`).join("")}</section>`;
 }
 function islChange(el){ if(!el.dataset.islk) return false; profile.island={...(profile.island||{}), [el.dataset.islk]:el.checked}; queueProfile(); if(!el.checked && ISL.cur && ISL.cur.kind===el.dataset.islk) islNext(); return true }
@@ -3287,7 +3286,7 @@ function viewLog(){
       <td><button class="del" data-del="dom" aria-label="Delete layover">×<span class="dl"> Remove</span></button></td></tr>`).join("");
   const hasEx = d.sectors.some(s=>s.example)||d.dom.some(s=>s.example);
   return `${todayCard(d)}${rosterCard()}
-  ${hasEx?`<div class="banner"><span>Rows marked Example are sample data to show how the log works. Replace them with your own sectors.</span><button class="btn ghost" id="clearEx">Remove examples</button></div>`:""}
+  ${hasEx?`<div class="banner"><span>Example rows</span><button class="btn ghost" id="clearEx">Remove examples</button></div>`:""}
   <section class="card">
     <h2>Sectors</h2>
     <p class="sub">The tinted time is the one you are paid on. Dates and times in UTC. <button class="refbtn" type="button" data-ref="help|sectors" aria-label="Show more">🔽</button></p>
@@ -3342,7 +3341,7 @@ function viewIntl(){
     <p class="sub">Per diem in USD, tax-free. <button class="refbtn" type="button" data-ref="help|intlay" aria-label="Show more">🔽</button></p><p class="sub refx" data-refof="help|intlay">Per diem in USD, at the ${k.p1?"P1 (Commander)":"P2 (First Officer)"} rate for your rank. It is tax-exempt and sits outside CTC, so it never enters gross, tax or take-home. Each full 24 hours counts as a day; the part left over pays 30% up to 6 hours, 70% up to 12 hours and a full day beyond that.</p>
     ${d.intl.length?`<div class="tbl"><table class="stack"><thead><tr><th>Date</th><th>Station / country</th><th class="n">Hours</th><th class="n">Rate/day</th><th class="n">Full + part</th><th class="n">Days</th><th class="n">USD</th><th></th></tr></thead><tbody>${rows}</tbody>
       <tfoot><tr><td colspan="6">Tax-exempt, paid separately from salary</td><td class="pay">${usd(k.intlUSD)}</td><td></td></tr></tfoot></table></div>`
-     :`<div class="empty"><b>No international layovers in ${esc(ymLabel(cur))}</b><span>Type the station or country as it appears on your roster. "Muscat, Oman" or just "Oman" both find the rate.</span></div>`}
+     :`<div class="empty"><b>No international layovers in ${esc(ymLabel(cur))}</b></div>`}
     <div class="btns"><button class="btn" data-add="intl">Add international layover</button></div>
     <datalist id="countries">${FX.map(c=>`<option value="${esc(c.n)}">`).join("")}</datalist>
   </section>`;
@@ -3363,8 +3362,7 @@ function slip(k){
   ded += L("Employee PF", inr(k.pfEe), "12% of "+esc(compLabel("basic","Basic")));
   ded += L("Professional tax", inr(k.pt), "Maharashtra");
   ded += `<div class="line tot"><span>Deductions</span><span class="v">${inr(k.tds+k.pfEe+k.pt)}</span></div>`;
-  return `<div class="slip"><div><h3>Earnings</h3>${earn}</div><div><h3>Deductions</h3>${ded}
-    <p class="note" style="margin-top:12px">Employer PF and gratuity are part of CTC but are not paid out monthly, so they are left out of gross.</p></div>
+  return `<div class="slip"><div><h3>Earnings</h3>${earn}</div><div><h3>Deductions</h3>${ded}</div>
     <div class="netbar"><span>Estimated take-home</span><b class="num">${inr(k.net)}</b>${k.intlUSD?`<span class="extra">Plus ${usd(k.intlUSD)} international layover allowance, tax-exempt and paid separately</span>`:""}</div></div>`;
 }
 
@@ -3413,13 +3411,11 @@ function viewPay(){
   const k=calc(cur);
   return `${bandsCard(k)}<section class="card">
       <h2>${esc(ymLabel(cur))} pay</h2>
-      <p class="sub">${esc(RANKS[k.rank].label)} rates ${k.r.map(inr).join(" / ")} per hour across the 0-40, 40-70, 70-80, 80-90 and 90+ bands.</p>
       ${slip(k)}
     </section>
     ${payslipCard(k)}
     <section class="card">
       <h2>Tax regime</h2>
-      <p class="sub">Annualised from this month: taxable pay of about ${inr(k.annual)} a year.</p>
       <div class="cmp" style="grid-template-columns:1fr auto auto">
         <div class="h"></div><div class="h v">Annual tax</div><div class="h v">Per month</div>
         <div>New regime${profile.regime==="new"?" (selected)":""}</div><div class="v">${inr(k.taxN)}</div><div class="v">${inr(k.taxN/12)}</div>
@@ -3564,7 +3560,6 @@ function viewSetup(){
   </section>
   <section class="card">
     <h2>Fixed pay</h2>
-    <p class="sub">Annual figures in rupees, exactly as printed in your pay letter.</p>
     <div class="tbl"><table class="fx"><thead><tr><th>Component</th><th>Per year</th></tr></thead><tbody>${fxRows}${exRows}</tbody>
     <tfoot><tr><td>Total fixed pay</td><td class="n">${inr(tot("rev"))}</td></tr></tfoot></table></div>
     <div class="btns"><button class="btn quiet" id="addExtra">+ Add a component</button>${hiddenN?`<button class="btn quiet" id="restoreComp">Restore removed components (${hiddenN})</button>`:""}</div>
@@ -3783,7 +3778,7 @@ function cardPaint(keepScroll){ requestAnimationFrame(dcGrowAll); const el=docum
   el.innerHTML=cardHTML(); if(keepScroll){ const s2=el.querySelector(".dc-scroll"); if(s2) s2.scrollTop=y } cardSpy() }
 async function openCard(id, from){
   const s=findSector(id); if(!s) return;
-  if(!window.PTICAO){ try{ await loadScript("tzdata.js?b=122") }catch(e){} }
+  if(!window.PTICAO){ try{ await loadScript("tzdata.js?b=123") }catch(e){} }
   dcard={s, key:cardKey(s), from};
   let el=document.getElementById("dcard"); if(!el){ el=document.createElement("div"); el.id="dcard"; el.setAttribute("role","dialog"); el.setAttribute("aria-label","Pilot's data card"); document.body.appendChild(el) }
   el.innerHTML=cardHTML(); el.hidden=false; document.documentElement.classList.add("sheet-open"); cardSpySet(PHASES[0][0]);
@@ -4121,7 +4116,7 @@ document.addEventListener("click", e=>{
     dutyDay=t.dataset.dday; if(t.dataset.go){ tab="duty"; try{localStorage.setItem(LS_KEY+".tab",tab)}catch(_){} } render(); if(t.dataset.go) toTop();
     if(cellR && window.PTMotion&&PTMotion.ready()){ const c=document.querySelector("#view .daynav ~ section.card"); if(c) PTMotion.fromCell(cellR,c) }
     return }
-  if(t.dataset.tab==="osint"){ import("./osint.js?b=122").then(m=>m.openOsint()).catch(()=>{}); return }   // build 91: full-screen OSINT, the tab you were on stays
+  if(t.dataset.tab==="osint"){ import("./osint.js?b=123").then(m=>m.openOsint()).catch(()=>{}); return }   // build 91: full-screen OSINT, the tab you were on stays
   if(t.dataset.tab){ bannerMsg=""; tab=t.dataset.tab; try{localStorage.setItem(LS_KEY+".tab",tab)}catch(_){};
     viewChange(()=>render(),"tab"); return }
   if(t.dataset.go){ tab=t.dataset.go; render(); return }

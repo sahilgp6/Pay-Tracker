@@ -376,7 +376,7 @@ function faders(root) {
   const payCard = $$('#view section.card h2').find((h) => / pay$/.test(h.textContent.trim()));
   if (payCard) {
     const sec = document.createElement('section'); sec.className = 'card hw-whatif'; sec.dataset.hw = '1';
-    sec.innerHTML = `<h2>What if</h2><p class="sub">Drag to see this month's pay at more or fewer hours. An estimate; your log is not changed.</p><div class="hw-read" aria-live="polite"></div>`;
+    sec.innerHTML = `<h2>What if</h2><div class="hw-read" aria-live="polite"></div>`;
     const read = $('.hw-read', sec);
     const H0 = Math.round(k.H);
     const f = mk('hw-slider', { min: 0, max: 120, step: 1, unit: 'h', value: H0 }, 'hw-fader');
@@ -508,7 +508,7 @@ function setupCard() {
   if (tabNow() !== 'setup') return;
   const v = $('#view'); if (!v || $('#hwSetup', v)) return;
   const sec = document.createElement('section'); sec.className = 'card'; sec.id = 'hwSetup'; sec.dataset.hw = '1';
-  sec.innerHTML = `<h2>Hardware controls</h2><p class="sub">The machined switches, keys and dials. Turning them off puts back the plain buttons and boxes.</p>
+  sec.innerHTML = `<h2>Hardware controls</h2>
     <label class="chk"><input type="checkbox" id="hwOn"${opt.on ? ' checked' : ''}> Use hardware controls</label>
     <label class="chk"><input type="checkbox" id="hwSound"${opt.sound ? ' checked' : ''}${opt.on ? '' : ' disabled'}> Click sounds</label>`;
   ['change', 'click', 'input'].forEach((k) => sec.addEventListener(k, (e) => {
