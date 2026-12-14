@@ -50,6 +50,10 @@ html.pw-touch #game { position: fixed; top: var(--top); left: calc((100vw - var(
 .pk-boost { right: 124px; top: 50%; width: 70px; height: 70px; margin-top: -10px; color: #ff8a5a;
   background: radial-gradient(circle at 40% 32%, #4a4843, #2c2b28 60%, #1a1917);
   box-shadow: 0 6px 0 #0d0d0c, 0 10px 16px rgba(0,0,0,.5), inset 0 2px 2px rgba(255,255,255,.18); }
+.pk-aux { right: 130px; top: 50%; width: 58px; height: 58px; margin-top: -88px; border-radius: 50%; display: grid; place-items: center; font-size: 9px; color: #e9e5dc;
+  background: radial-gradient(circle at 40% 32%, #4a4843, #2c2b28 60%, #1a1917);
+  box-shadow: 0 5px 0 #0d0d0c, 0 8px 14px rgba(0,0,0,.5), inset 0 2px 2px rgba(255,255,255,.18); transition: transform .06s, box-shadow .06s; }
+.pk-aux.on { transform: translateY(4px); color: #fff; box-shadow: 0 1px 0 #0d0d0c, 0 3px 6px rgba(0,0,0,.5), inset 0 0 0 2px #e8501e; }
 .pk-fire.on { transform: translateY(5px); box-shadow: 0 2px 0 #5a1500, 0 4px 8px rgba(0,0,0,.5), inset 0 2px 6px rgba(0,0,0,.3); }
 .pk-boost.on { transform: translateY(4px); color: #fff; box-shadow: 0 2px 0 #0d0d0c, 0 4px 8px rgba(0,0,0,.5), inset 0 0 0 2px #e8501e; }
 .sh { top: -1px; height: 34px; width: 34%; background: linear-gradient(180deg, #4a4843, #2f2e2b); box-shadow: inset 0 1px 0 rgba(255,255,255,.2), 0 3px 6px rgba(0,0,0,.4); }
@@ -71,6 +75,7 @@ html.pw-touch .back { display: none; }
   .joy { left: calc(env(safe-area-inset-left) + 24px); top: auto; bottom: 40px; margin-top: 0; }
   .pk-fire { top: auto; bottom: 60px; margin-top: 0; right: calc(env(safe-area-inset-right) + 24px); }
   .pk-boost { top: auto; bottom: 26px; margin-top: 0; right: calc(env(safe-area-inset-right) + 128px); }
+  .pk-aux { top: auto; bottom: 112px; margin-top: 0; right: calc(env(safe-area-inset-right) + 134px); }
   .sh { width: 130px; top: 12px; border-radius: 14px; }
   .sh-l { left: calc(env(safe-area-inset-left) + 16px); } .sh-r { right: calc(env(safe-area-inset-right) + 16px); }
   .minis { left: auto; right: calc(env(safe-area-inset-right) + 20px); bottom: auto; top: 60px; gap: 18px; }

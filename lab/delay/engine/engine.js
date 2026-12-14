@@ -205,8 +205,8 @@ function start(G) {
     pad.fire = key('pk-fire', 'FIRE', () => { S.input.tfire = true; }, () => { S.input.tfire = false; });
     pad.boost = key('pk-boost', 'BOOST', () => { S.input.tboost = true; }, () => { S.input.tboost = false; });
     pad.view = key('pk-view sh sh-r', 'VIEW', () => setView((S.view + 1) % 3));
-    if (G.kind === 'air') pad.roll = key('pk-roll sh sh-l', 'ROLL', () => { if (!P.rollAnim) P.rollAnim = (S.input.mx < 0 ? -1 : 1) * 1e-6; });
-    if (G.kind === 'sub') pad.dive = key('pk-dive sh sh-l', 'DIVE', () => { P.dive = P.dive ? 0 : 1; Snd.splash(); label(pad.dive, P.dive ? 'SURFACE' : 'DIVE'); });
+    if (G.kind === 'air') pad.roll = key('pk-roll pk-aux', 'ROLL', () => { if (!P.rollAnim) P.rollAnim = (S.input.mx < 0 ? -1 : 1) * 1e-6; });
+    if (G.kind === 'sub') pad.dive = key('pk-dive pk-aux', 'DIVE', () => { P.dive = P.dive ? 0 : 1; Snd.splash(); label(pad.dive, P.dive ? 'SURFACE' : 'DIVE'); });
     pad.games = key('pk-mini', 'GAMES', () => { document.documentElement.classList.add('fd-out'); setTimeout(() => { location.href = '../index.html'; }, 240); }, null, minis);
     pad.mute = key('pk-mini', Snd.muted ? 'SOUND' : 'MUTE', () => { Snd.setMuted(!Snd.muted); label(pad.mute, Snd.muted ? 'SOUND' : 'MUTE'); }, null, minis);
     pad.label = label;
