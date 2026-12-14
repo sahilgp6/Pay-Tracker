@@ -2805,7 +2805,7 @@ class HwSearch extends HardwareStageBase {
   _initLive() {
     if (!this.hasAttribute('live')) return;
     const inp = document.createElement('input');
-    inp.type = 'search'; inp.autocomplete = 'off'; inp.spellcheck = false;
+    inp.type = 'text'; inp.setAttribute('enterkeyhint', 'search'); inp.autocomplete = 'off'; inp.spellcheck = false;
     inp.setAttribute('autocapitalize', this.a('caps', 'characters'));
     inp.setAttribute('aria-label', this.a('placeholder', 'Search'));
     // always-open bar: the text box lies over the Search key and the screen, so a finger lands on a real input and
@@ -2823,10 +2823,26 @@ class HwSearch extends HardwareStageBase {
     this.shadowRoot.appendChild(inp);
     this._inp = inp; this.query = '';
     if (fixed) { this.open = true; this.expSpr.snap(1); this.kick(); }
+    // the text is invisible, so the caret must always sit at the end: a tap can otherwise drop it at the start, where Backspace deletes nothing
+    const toEnd = () => { try { const n = inp.value.length; if (inp.selectionStart !== n || inp.selectionEnd !== n) inp.setSelectionRange(n, n); } catch (err) {} };
+    const sync = () => {
+      this.query = inp.value; if (this.query.length > this._lastCharCount) foley.detentTick(this.query.length); this._lastCharCount = this.query.length; this.ran = false; this.emit('input', { query: this.query }); this.kick(); };
+    this._sync = sync;
+    ['focus', 'pointerup', 'touchend', 'select', 'click'].forEach((t) => inp.addEventListener(t, () => setTimeout(toEnd, 0)));
+    inp.addEventListener('beforeinput', (e) => { if (/^delete/.test(e.inputType || '')) this._delSeen = true; });
     inp.addEventListener('input', (e) => {
       e.stopPropagation();   // the box's own input event must not reach the page as if it were ours
-      this.query = inp.value; if (this.query.length > this._lastCharCount) foley.detentTick(this.query.length); this._lastCharCount = this.query.length; this.ran = false; this.emit('input', { query: this.query }); this.kick(); });
-    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); this._submitQuery(); } else if (e.key === 'Escape') { e.preventDefault(); this.reset(); } e.stopPropagation(); });
+      toEnd(); sync(); });
+    inp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); this._submitQuery(); }
+      else if (e.key === 'Escape') { e.preventDefault(); this.reset(); }
+      else if (e.key === 'Backspace') {
+        toEnd();
+        // fallback: if the browser deleted nothing, take the last character off ourselves
+        const before = inp.value; this._delSeen = false;
+        setTimeout(() => { if (!this._delSeen && inp.value === before && before.length) { inp.value = before.slice(0, -1); sync(); } }, 0);
+      }
+      e.stopPropagation(); });
   }
 
   /** the second OLED line: result count or a hint */
