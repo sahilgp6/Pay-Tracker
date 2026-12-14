@@ -3,7 +3,7 @@
 // there is no signal, so the lab and its briefing map open in the air. Map tiles are saved separately by the map
 // itself. Your data is never cached here: it lives in the browser's local storage on your device.
 
-const CACHE = 'pay-tracker-lab-v5';
+const CACHE = 'pay-tracker-lab-v6';
 const SCOPE = self.registration.scope;               // .../lab/
 const ROOT = new URL('../', SCOPE).href;              // .../ (for the shared PDF reader)
 const PRECACHE = [
@@ -11,8 +11,10 @@ const PRECACHE = [
   'brief.js',
   'briefparse.js',
   'cameras.json',
+  'field.js',
   'gazetteer.json',
   'globedata.js',
+  'hw.js',
   'index.html',
   'intro.js',
   'jet737.js',
