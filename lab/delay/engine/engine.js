@@ -474,7 +474,8 @@ function start(G) {
 
     if (S.dead > 0) {
       S.dead -= dt;
-      if (S.dead <= 0) { S.hp = 100; S.msg = 'BACK IN THE FIGHT'; S.msgT = 2; P.z = G.kind === 'air' ? G.cruise : P.z; }
+      if (S.dead <= 0) { S.dead = 0; S.hp = 100;   // exactly 0: a small negative left over would read as still dead (craft hidden, guns locked)
+ S.msg = 'BACK IN THE FIGHT'; S.msgT = 2; P.z = G.kind === 'air' ? G.cruise : P.z; }
     } else {
       // steering input (pointer + keys), -1..1
       let steer, lift;
