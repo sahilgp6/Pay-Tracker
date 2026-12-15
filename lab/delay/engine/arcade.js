@@ -96,8 +96,13 @@ function deck(opts, h) {
       if (m > R) { dx *= R / m; dy *= R / m; }
       cap.style.transform = `translate(${dx}px,${dy}px)`;
       const ax = dx / R, ay = dy / R;
-      if (Math.hypot(ax, ay) < .38) setDir(0, 0);
-      else if (Math.abs(ax) > Math.abs(ay)) setDir(Math.sign(ax), 0); else setDir(0, Math.sign(ay));
+      // a thumb drifting off the axis it is pushing along should not flip to the other one, so the current axis
+      // holds until the other is clearly stronger
+      const X = Math.abs(ax), Y = Math.abs(ay);
+      if (Math.hypot(ax, ay) < .4) setDir(0, 0);
+      else if (held.x && X > .25 && Y < X * 1.6) setDir(Math.sign(ax), 0);
+      else if (held.y && Y > .25 && X < Y * 1.6) setDir(0, Math.sign(ay));
+      else if (X > Y) setDir(Math.sign(ax), 0); else setDir(0, Math.sign(ay));
     };
     joy.addEventListener('pointerdown', e => { e.preventDefault(); Snd.init(); sid = e.pointerId; try { joy.setPointerCapture(e.pointerId); } catch (err) {} joy.classList.add('on'); mv(e); });
     joy.addEventListener('pointermove', e => { if (e.pointerId === sid) mv(e); });

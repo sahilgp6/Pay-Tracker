@@ -119,7 +119,7 @@ const hold = () => {
 PA.deck({ fire: 'ROTATE', boost: 'DROP', aux: 'HOLD', shoulder: 'PAUSE', repeat: { delay: 170, rate: 55 }, fastDown: 38 }, {
   onDir(dx, dy) {
     if (state !== 'play' || clearing) return;
-    if (dy < 0) { if (!arguments[2]) turn(1); return; }
+    if (dy < 0) return;   // up on the stick does nothing here: ROTATE turns the crate
     if (dy > 0) { if (move(0, 1)) { score += 1; fallT = 0; } return; }
     if (move(dx, 0)) Snd.tone(330, .025, 'square', .06);
   },
