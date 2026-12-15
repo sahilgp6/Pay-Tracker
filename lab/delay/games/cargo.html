@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090b10">
+<title>Cargo Hold</title>
+<link rel="stylesheet" href="../fonts/silkscreen.css">
+<script src="../fade.js"></script>
+<link rel="stylesheet" href="../engine/pw.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+<a class="back" href="../index.html">&larr; ALL GAMES</a>
+<script src="../engine/arcade.js"></script>
+<script>
+/* CARGO HOLD: stack falling cargo in the aircraft hold. Fill a row from wall to wall and it is loaded and cleared.
+   Crates come in nine shapes, small and large. Stick left/right to slide, down to lower faster,
+   ROTATE (FIRE) to turn, DROP (BOOST) to drop at once, HOLD (third key) to set a crate aside, PAUSE on the shoulder. */
+(() => {
+'use strict';
+const { Snd, text3, w3, store } = PA;
+const W = 144, H = 144, COLS = 10, ROWS = 17, C = 8, BX = 4, BY = 4;
+const { ctx } = PA.canvas(W, H);
+const FONT = '8px Silkscreen, monospace';
+
+// crate shapes (cells), each with a livery
+const SHAPES = [
+  { c: [[0,0],[1,0],[2,0]],        col: '#ff6a3a' },  // short pallet
+  { c: [[0,0],[0,1],[1,1]],        col: '#f2c14e' },  // corner
+  { c: [[0,0],[1,0],[2,0],[3,0]],  col: '#5cd0dc' },  // long pallet
+  { c: [[0,0],[1,0],[0,1],[1,1]],  col: '#e9e5dc' },  // container
+  { c: [[0,0],[1,0],[2,0],[1,1]],  col: '#b57edc' },  // tee
+  { c: [[1,0],[2,0],[0,1],[1,1]],  col: '#62b444' },  // step
+  { c: [[0,0],[1,0],[1,1],[2,1]],  col: '#e8501e' },  // step, other hand
+  { c: [[0,0],[0,1],[1,1],[2,1]],  col: '#2a86d2' },  // hook
+  { c: [[2,0],[0,1],[1,1],[2,1]],  col: '#d6a46a' },  // hook, other hand
+];
+const shade = (hex, k) => { const n = parseInt(hex.slice(1), 16); const f = v => Math.max(0, Math.min(255, Math.round(v * k))); return `rgb(${f(n >> 16)},${f(n >> 8 & 255)},${f(n & 255)})`; };
+SHAPES.forEach(s => { s.hi = shade(s.col, 1.25); s.lo = shade(s.col, .62); s.st = shade(s.col, .8); });
+
+let grid, cur, next, held, canHold, score, lines, level, best = store.get('cargo.best', 0);
+let state = 'title', fallT = 0, lockT = 0, lockMoves = 0, clearing = null, flash = 0, msg = null, bag = [];
+
+const drawCell = (x, y, s, ghost) => {
+  const px = BX + x * C, py = BY + y * C;
+  if (ghost) { ctx.fillStyle = 'rgba(255,255,255,.14)'; ctx.fillRect(px + 1, py + 1, C - 2, C - 2); ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.fillRect(px + 1, py + 1, C - 2, 1); return; }
+  ctx.fillStyle = s.lo; ctx.fillRect(px, py, C, C);
+  ctx.fillStyle = s.col; ctx.fillRect(px, py, C - 1, C - 1);
+  ctx.fillStyle = s.hi; ctx.fillRect(px, py, C - 1, 1); ctx.fillRect(px, py, 1, C - 1);
+  ctx.fillStyle = s.st; ctx.fillRect(px + 3, py + 1, 1, C - 2); ctx.fillRect(px + 1, py + 3, C - 2, 1);   // strap
+};
+const cellsOf = p => p.c.map(([x, y]) => [x + p.x, y + p.y]);
+const fits = (p) => cellsOf(p).every(([x, y]) => x >= 0 && x < COLS && y < ROWS && (y < 0 || !grid[y][x]));
+const rotate = (c, dir) => {
+  const w = Math.max(...c.map(v => v[0])), h = Math.max(...c.map(v => v[1]));
+  return c.map(([x, y]) => dir > 0 ? [h - y, x] : [y, w - x]);
+};
+const draw7 = () => { if (!bag.length) { bag = SHAPES.map((_, i) => i); for (let i = bag.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [bag[i], bag[j]] = [bag[j], bag[i]]; } } return bag.pop(); };
+const spawn = (k) => {
+  const s = SHAPES[k], w = Math.max(...s.c.map(v => v[0])) + 1;
+  cur = { k, s, c: s.c.map(v => v.slice()), x: (COLS - w) >> 1, y: -1 };
+  lockT = 0; lockMoves = 0; fallT = 0;
+  if (!fits(cur)) { cur.y = -2; if (!fits(cur)) over(); }
+};
+function reset() {
+  grid = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+  score = 0; lines = 0; level = 1; held = null; canHold = true; bag = []; clearing = null; msg = null;
+  next = draw7(); spawn(draw7()); state = 'play';
+  Snd.tune([392, 523, 659], .06);
+}
+function over() {
+  state = 'over'; if (score > best) { best = score; store.set('cargo.best', best); }
+  Snd.tune([392, 330, 262, 196], .11, 'triangle', .3);
+}
+const speed = () => Math.max(.07, .8 * Math.pow(.85, level - 1));
+const move = (dx, dy) => {
+  if (!cur) return false;
+  cur.x += dx; cur.y += dy;
+  if (fits(cur)) { if (dx && lockT > 0 && lockMoves < 14) { lockT = 0; lockMoves++; } return true; }
+  cur.x -= dx; cur.y -= dy; return false;
+};
+const turn = (dir) => {
+  if (!cur) return;
+  const old = cur.c, ox = cur.x, oy = cur.y;
+  cur.c = rotate(cur.c, dir);
+  for (const [kx, ky] of [[0,0],[-1,0],[1,0],[-2,0],[2,0],[0,-1],[-1,-1],[1,-1]]) {
+    cur.x = ox + kx; cur.y = oy + ky;
+    if (fits(cur)) { Snd.tone(660, .04, 'square', .12); if (lockT > 0 && lockMoves < 14) { lockT = 0; lockMoves++; } return; }
+  }
+  cur.c = old; cur.x = ox; cur.y = oy; Snd.tone(140, .05, 'square', .1);
+};
+const ghostY = () => { const g = { ...cur, c: cur.c }; while (fits({ ...g, y: g.y + 1 })) g.y++; return g.y; };
+function lock() {
+  let top = false;
+  for (const [x, y] of cellsOf(cur)) { if (y < 0) top = true; else grid[y][x] = cur.s; }
+  cur = null; Snd.tone(110, .07, 'triangle', .3);
+  if (top) return over();
+  const full = []; grid.forEach((r, y) => { if (r.every(Boolean)) full.push(y); });
+  if (full.length) { clearing = { rows: full, t: 0 }; Snd.tune(full.length >= 3 ? [523, 659, 784, 1046] : [523, 784], .05); }
+  else { spawn(next); next = draw7(); canHold = true; }
+}
+function finishClear() {
+  const n = clearing.rows.length;
+  grid = grid.filter((_, y) => !clearing.rows.includes(y));
+  while (grid.length < ROWS) grid.unshift(Array(COLS).fill(null));
+  lines += n; score += [0, 100, 300, 500, 800, 1200][Math.min(5, n)] * level;
+  const nl = 1 + Math.floor(lines / 10); if (nl > level) { level = nl; msg = { t: 1.4, s: 'LEVEL ' + level }; Snd.tune([659, 784, 988], .06); }
+  else if (n >= 3) msg = { t: 1, s: n >= 4 ? 'FULL LOAD' : 'NICE STACK' };
+  clearing = null; spawn(next); next = draw7(); canHold = true;
+}
+const hardDrop = () => { if (!cur) return; const g = ghostY(); score += (g - cur.y) * 2; cur.y = g; flash = .08; lock(); };
+const hold = () => {
+  if (!cur || !canHold) return;
+  const k = cur.k; if (held == null) { held = k; spawn(next); next = draw7(); } else { const h = held; held = k; spawn(h); }
+  canHold = false; Snd.tone(440, .05, 'triangle', .2);
+};
+
+PA.deck({ fire: 'ROTATE', boost: 'DROP', aux: 'HOLD', shoulder: 'PAUSE', repeat: { delay: 170, rate: 55 }, fastDown: 38 }, {
+  onDir(dx, dy) {
+    if (state !== 'play' || clearing) return;
+    if (dy < 0) { if (!arguments[2]) turn(1); return; }
+    if (dy > 0) { if (move(0, 1)) { score += 1; fallT = 0; } return; }
+    if (move(dx, 0)) Snd.tone(330, .025, 'square', .06);
+  },
+  onFire() { if (state === 'play') { if (!clearing) turn(1); } else if (state === 'paused') state = 'play'; else reset(); },
+  onBoost() { if (state === 'play' && !clearing) hardDrop(); else if (state !== 'play' && state !== 'paused') reset(); },
+  onAux() { if (state === 'play' && !clearing) hold(); },
+  onShoulder() { if (state === 'play') state = 'paused'; else if (state === 'paused') state = 'play'; },
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') state = 'paused'; });
+
+// ---------- drawing ----------
+function mini(k, x, y, label) {
+  ctx.fillStyle = '#7d889b'; ctx.font = FONT; ctx.textBaseline = 'top'; ctx.fillText(label, x, y);
+  ctx.fillStyle = '#121110'; ctx.fillRect(x, y + 9, 46, 22);
+  ctx.fillStyle = '#2a2926'; ctx.fillRect(x, y + 9, 46, 1);
+  if (k == null) return;
+  const s = SHAPES[k], w = Math.max(...s.c.map(v => v[0])) + 1, h = Math.max(...s.c.map(v => v[1])) + 1, cs = 6;
+  const ox = x + ((46 - w * cs) >> 1), oy = y + 9 + ((22 - h * cs) >> 1);
+  for (const [cx, cy] of s.c) {
+    ctx.fillStyle = s.lo; ctx.fillRect(ox + cx * cs, oy + cy * cs, cs, cs);
+    ctx.fillStyle = s.col; ctx.fillRect(ox + cx * cs, oy + cy * cs, cs - 1, cs - 1);
+    ctx.fillStyle = s.hi; ctx.fillRect(ox + cx * cs, oy + cy * cs, cs - 1, 1);
+  }
+}
+function stat(label, v, x, y, col) {
+  ctx.fillStyle = '#7d889b'; ctx.font = FONT; ctx.fillText(label, x, y);
+  text3(ctx, v, x + 46 - w3(v), y + 2, col || '#e9eef6');
+}
+function frame() {
+  // hold bay: dark fuselage ribs behind the board
+  ctx.fillStyle = '#090b10'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#1d1c1a'; ctx.fillRect(BX - 3, BY - 3, COLS * C + 6, ROWS * C + 6);
+  ctx.fillStyle = '#0e0f12'; ctx.fillRect(BX, BY, COLS * C, ROWS * C);
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if ((x + y) % 2) { ctx.fillStyle = '#111317'; ctx.fillRect(BX + x * C, BY + y * C, C, C); }
+  ctx.fillStyle = '#34322e'; for (let y = BY + 6; y < BY + ROWS * C; y += 24) { ctx.fillRect(BX - 3, y, 3, 2); ctx.fillRect(BX + COLS * C, y, 3, 2); }
+  ctx.fillStyle = '#e8501e'; ctx.fillRect(BX - 3, BY - 3, COLS * C + 6, 1);
+  // stack
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (grid && grid[y][x]) drawCell(x, y, grid[y][x]);
+  if (clearing) {
+    const on = (clearing.t * 14 | 0) % 2 === 0;
+    for (const y of clearing.rows) { ctx.fillStyle = on ? '#fff6e0' : '#ff6a3a'; ctx.fillRect(BX, BY + y * C, COLS * C, C); }
+  }
+  if (cur && state !== 'title') {
+    const gy = ghostY();
+    for (const [x, y] of cur.c) if (y + gy >= 0) drawCell(x + cur.x, y + gy, cur.s, true);
+    for (const [x, y] of cellsOf(cur)) if (y >= 0) drawCell(x, y, cur.s);
+  }
+  if (flash > 0) { ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fillRect(BX, BY, COLS * C, ROWS * C); }
+  // side panel
+  const PX = 92;
+  ctx.font = FONT; ctx.textBaseline = 'top';
+  ctx.fillStyle = '#e9eef6'; ctx.fillText('CARGO', PX, 4); ctx.fillStyle = '#ff6a3a'; ctx.fillText('HOLD', PX, 12);
+  mini(state === 'title' ? null : next, PX, 24, 'NEXT');
+  mini(held, PX, 58, 'HOLD');
+  stat('SCORE', score || 0, PX, 92, '#f2c14e');
+  stat('LINES', lines || 0, PX, 104);
+  stat('LEVEL', level || 1, PX, 116);
+  stat('BEST', best, PX, 128, '#7d889b');
+  // overlays
+  const card = (a, b, c) => {
+    ctx.fillStyle = 'rgba(9,11,16,.86)'; ctx.fillRect(BX, 46, COLS * C, 46);
+    ctx.fillStyle = '#e8501e'; ctx.fillRect(BX, 46, COLS * C, 1); ctx.fillRect(BX, 91, COLS * C, 1);
+    ctx.textAlign = 'center'; ctx.fillStyle = '#e9eef6'; ctx.fillText(a, BX + COLS * C / 2, 52);
+    ctx.fillStyle = '#ff6a3a'; ctx.fillText(b, BX + COLS * C / 2, 64);
+    ctx.fillStyle = '#7d889b'; ctx.fillText(c, BX + COLS * C / 2, 77); ctx.textAlign = 'left';
+  };
+  if (state === 'title') card('LOAD THE', 'HOLD', PA.TOUCH ? 'PRESS ROTATE' : 'PRESS SPACE');
+  else if (state === 'paused') card('PAUSED', '', PA.TOUCH ? 'ROTATE TO GO ON' : 'SPACE TO GO ON');
+  else if (state === 'over') card('HOLD FULL', String(score), PA.TOUCH ? 'ROTATE: AGAIN' : 'SPACE: AGAIN');
+  else if (msg) { ctx.textAlign = 'center'; ctx.fillStyle = '#fff27a'; ctx.fillText(msg.s, BX + COLS * C / 2, 30); ctx.textAlign = 'left'; }
+}
+
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  if (flash > 0) flash -= dt;
+  if (msg && (msg.t -= dt) <= 0) msg = null;
+  if (state === 'play') {
+    if (clearing) { clearing.t += dt; if (clearing.t > .32) finishClear(); }
+    else if (cur) {
+      const grounded = !fits({ ...cur, y: cur.y + 1 });
+      if (grounded) { lockT += dt; if (lockT > .5) lock(); }
+      else { lockT = 0; fallT += dt; if (fallT >= speed()) { fallT = 0; cur.y++; } }
+    }
+  }
+  frame();
+  requestAnimationFrame(loop);
+}
+grid = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+(document.fonts ? document.fonts.load(FONT) : Promise.resolve()).catch(() => {}).then(() => requestAnimationFrame(loop));
+window.__cargo = { get state() { return state; }, get score() { return score; }, get cur() { return cur; }, get grid() { return grid; } };
+})();
+</script>
+</body>
+</html>

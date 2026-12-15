@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090b10">
+<title>Holding Pattern</title>
+<link rel="stylesheet" href="../fonts/silkscreen.css">
+<script src="../fade.js"></script>
+<link rel="stylesheet" href="../engine/pw.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+<a class="back" href="../index.html">&larr; ALL GAMES</a>
+<script src="../engine/arcade.js"></script>
+<script>
+/* HOLDING PATTERN: patience (solitaire) for the wait. Seven stacks, four suit piles, one card from the deck at a time.
+   Stick moves the orange marker; PICK (FIRE) lifts the marked cards and puts them down again; AUTO (BOOST) sends the
+   marked card to the best place it can go; UNDO (third key) takes the last move back; NEW on the shoulder deals again.
+   Tapping a card on the table also sends it to the best place, and tapping the deck turns a card. */
+(() => {
+'use strict';
+const { Snd, text3, w3, store } = PA;
+const W = 160, H = 160, CW = 20, CH = 28, GX = 22, X0 = 3, TOPY = 4, TABY = 38;
+const { ctx, cv, at } = PA.canvas(W, H);
+const FONT = '8px Silkscreen, monospace';
+const RED = '#d8431a', INK = '#1d1c1a', PAPER = '#efe9dc', PAPER2 = '#d9d2c2';
+const PIP = [ // 5x5 corner pips: hearts, diamonds, clubs, spades
+  '0101011111111110111000100', '0010001110111110111000100', '0111001110111111010100100', '0010001110111111010100100',
+];
+const BIG = [ // 7x7 centre pips
+  '0110110111111111111110111110001110000010000000000', '0001000001110001111101111111011111000111000001000',
+  '0011100001110011010111111111110101100010000011100', '0001000001110001111101111111110101100010000011100',
+];
+const RANK = ['', 'A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+const red = c => c.s < 2;
+
+let G, hist, cur, hold, sel, timeT, won, winFx, shake = 0, autoRun = false, msg = null;
+let best = store.get('patience.best', null);
+
+function deal() {
+  const deck = []; for (let s = 0; s < 4; s++) for (let r = 1; r <= 13; r++) deck.push({ s, r, up: false });
+  for (let i = deck.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [deck[i], deck[j]] = [deck[j], deck[i]]; }
+  G = { stock: [], waste: [], f: [[], [], [], []], t: [[], [], [], [], [], [], []], moves: 0, score: 0 };
+  for (let c = 0; c < 7; c++) for (let k = 0; k <= c; k++) { const card = deck.pop(); card.up = k === c; G.t[c].push(card); }
+  G.stock = deck; hist = []; hold = null; won = false; winFx = null; autoRun = false; timeT = 0;
+  cur = { row: 1, col: 0, depth: 0 }; fixCursor();
+  Snd.tune([330, 392, 523], .05);
+}
+const snap = () => JSON.stringify({ stock: G.stock, waste: G.waste, f: G.f, t: G.t, moves: G.moves, score: G.score });
+const push = () => { hist.push(snap()); if (hist.length > 200) hist.shift(); };
+function undo() {
+  if (hold) { hold = null; Snd.tone(220, .05, 'triangle', .2); return; }
+  if (!hist.length || won) return; Object.assign(G, JSON.parse(hist.pop())); fixCursor(); Snd.tone(260, .06, 'triangle', .2, .7);
+}
+
+// ---------- piles: refs are ['stock'] ['waste'] ['f',i] ['t',i] ----------
+const pile = ref => ref[0] === 't' ? G.t[ref[1]] : ref[0] === 'f' ? G.f[ref[1]] : G[ref[0]];
+const top = p => p[p.length - 1];
+// row 0 slots by column: 0 deck, 1 turned card, 2 nothing, 3..6 suit piles
+const refAt = (row, col) => row === 1 ? ['t', col] : col === 0 ? ['stock'] : col === 1 ? ['waste'] : col >= 3 ? ['f', col - 3] : null;
+function fixCursor() {
+  if (cur.row === 0 && cur.col === 2) cur.col = 1;
+  if (cur.row === 1) { const p = G.t[cur.col]; const firstUp = p.findIndex(c => c.up); cur.depth = Math.max(firstUp < 0 ? 0 : firstUp, Math.min(cur.depth, p.length - 1)); if (!p.length) cur.depth = 0; }
+}
+const runOK = cards => cards.every((c, i) => i === 0 || (c.r === cards[i - 1].r - 1 && red(c) !== red(cards[i - 1])));
+function canPlace(cards, ref) {
+  const p = pile(ref), c = cards[0], tp = top(p);
+  if (ref[0] === 'f') return cards.length === 1 && (tp ? tp.s === c.s && c.r === tp.r + 1 : c.r === 1);
+  if (ref[0] === 't') return tp ? tp.up && tp.r === c.r + 1 && red(tp) !== red(c) : c.r === 13;
+  return false;
+}
+function liftFrom(ref, depth) {
+  const p = pile(ref);
+  if (!p.length) return null;
+  if (ref[0] === 't') { const cards = p.slice(depth); return cards.length && cards[0].up && runOK(cards) ? cards : null; }
+  if (ref[0] === 'stock') return null;
+  return [top(p)];
+}
+function moveCards(fromRef, n, toRef) {
+  push();
+  const from = pile(fromRef), to = pile(toRef), cards = from.splice(from.length - n, n);
+  to.push(...cards); G.moves++;
+  if (toRef[0] === 'f') G.score += 10; else if (fromRef[0] === 'waste') G.score += 5; else if (fromRef[0] === 'f') G.score = Math.max(0, G.score - 15);
+  if (fromRef[0] === 't' && from.length && !top(from).up) { top(from).up = true; G.score += 5; Snd.tone(880, .04, 'square', .08, 1, .05); }
+  if (toRef[0] === 'f') Snd.tune([660 + G.f[toRef[1]].length * 20, 990], .04, 'square', .14); else Snd.tone(300, .05, 'triangle', .3, .8);
+  fixCursor(); checkWin();
+}
+function drawStock() {
+  push();
+  if (G.stock.length) { const c = G.stock.pop(); c.up = true; G.waste.push(c); Snd.tone(520, .03, 'square', .08); }
+  else if (G.waste.length) { G.stock = G.waste.reverse().map(c => (c.up = false, c)); G.waste = []; G.score = Math.max(0, G.score - 20); Snd.tone(200, .12, 'triangle', .25, 1.8); }
+  else { hist.pop(); return; }
+  G.moves++;
+}
+function bestTarget(cards, fromRef) {
+  if (cards.length === 1) for (let i = 0; i < 4; i++) if (!(fromRef[0] === 'f' && fromRef[1] === i) && canPlace(cards, ['f', i])) return ['f', i];
+  let empty = null;
+  for (let k = 1; k <= 7; k++) {
+    const i = ((fromRef[0] === 't' ? fromRef[1] : -1) + k + 7) % 7;
+    if (fromRef[0] === 't' && fromRef[1] === i) continue;
+    if (!G.t[i].length) { if (empty == null) empty = i; continue; }
+    if (canPlace(cards, ['t', i])) return ['t', i];
+  }
+  // a King already at the bottom of a stack has nowhere better to go
+  if (empty != null && cards[0].r === 13 && !(fromRef[0] === 't' && pile(fromRef).length === cards.length)) return ['t', empty];
+  return null;
+}
+function nope() { shake = .25; Snd.tone(120, .08, 'square', .12); }
+function auto(ref, depth) {
+  if (ref[0] === 'stock') return drawStock();
+  const cards = liftFrom(ref, depth); if (!cards) return nope();
+  const to = bestTarget(cards, ref); if (!to) return nope();
+  moveCards(ref, cards.length, to);
+}
+function pick() {
+  if (won) return;
+  const ref = refAt(cur.row, cur.col); if (!ref) return;
+  if (hold) {
+    const same = hold.ref[0] === ref[0] && hold.ref[1] === ref[1];
+    if (same) { hold = null; Snd.tone(220, .04, 'triangle', .2); return; }
+    if (canPlace(hold.cards, ref)) { const h = hold; hold = null; moveCards(h.ref, h.cards.length, ref); if (ref[0] === 't') cur.depth = G.t[ref[1]].length - 1; }
+    else nope();
+    return;
+  }
+  if (ref[0] === 'stock') return drawStock();
+  const cards = liftFrom(ref, cur.depth); if (!cards) return nope();
+  hold = { ref, cards }; Snd.tone(440, .04, 'square', .1);
+}
+function checkWin() {
+  if (G.f.every(p => p.length === 13)) {
+    won = true; hold = null; autoRun = false;
+    const t = Math.round(timeT); if (best == null || t < best) { best = t; store.set('patience.best', best); }
+    Snd.tune([523, 659, 784, 1046, 784, 1046], .09);
+    winFx = { cards: [], next: 0, t: 0, trail: document.createElement('canvas') }; winFx.trail.width = W; winFx.trail.height = H;
+    return;
+  }
+  // everything turned and the deck is empty: finish it off
+  if (!G.stock.length && !G.waste.length && G.t.every(p => p.every(c => c.up))) autoRun = true;
+}
+
+// ---------- input ----------
+PA.deck({ fire: 'PICK', boost: 'AUTO', aux: 'UNDO', shoulder: 'NEW', repeat: { delay: 260, rate: 120 } }, {
+  onDir(dx, dy) {
+    if (won) return;
+    if (dx) {
+      cur.col = (cur.col + dx + 7) % 7;
+      if (cur.row === 0 && cur.col === 2) cur.col += dx;
+      if (cur.row === 1) cur.depth = G.t[cur.col].length - 1;
+      fixCursor(); Snd.tone(700, .015, 'square', .05); return;
+    }
+    if (dy < 0) {
+      if (cur.row === 1) {
+        const p = G.t[cur.col], firstUp = p.findIndex(c => c.up);
+        if (cur.depth > Math.max(0, firstUp)) cur.depth--; else { cur.row = 0; fixCursor(); }
+      }
+    } else if (dy > 0) {
+      if (cur.row === 0) { cur.row = 1; cur.depth = G.t[cur.col].length - 1; fixCursor(); }
+      else if (cur.depth < G.t[cur.col].length - 1) cur.depth++;
+    }
+    Snd.tone(700, .015, 'square', .05);
+  },
+  onFire() { if (won && winFx && winFx.t > 1) return deal(); pick(); },
+  onBoost() {
+    if (won) { if (winFx && winFx.t > 1) deal(); return; }
+    if (hold) { const h = hold; hold = null; const to = bestTarget(h.cards, h.ref); if (to) moveCards(h.ref, h.cards.length, to); else nope(); return; }
+    const ref = refAt(cur.row, cur.col); if (ref) auto(ref, cur.depth);
+  },
+  onAux() { undo(); },
+  onShoulder() { if (won || G.moves === 0) return deal(); msg = { t: 2.2, s: 'NEW DEAL? PRESS AGAIN' }; if (onShoulderArm) { onShoulderArm = false; msg = null; deal(); } else { onShoulderArm = true; setTimeout(() => { onShoulderArm = false; }, 2200); } },
+});
+let onShoulderArm = false;
+// tap or click on the table
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault(); Snd.init();
+  if (won) { if (winFx && winFx.t > 1) deal(); return; }
+  const [x, y] = at(e), hit = hitTest(x, y); if (!hit) { hold = null; return; }
+  cur = { row: hit.row, col: hit.col, depth: hit.depth }; fixCursor();
+  if (hold) return pick();
+  const ref = refAt(hit.row, hit.col); if (ref) auto(ref, cur.depth);
+});
+
+// ---------- layout ----------
+const colX = c => X0 + c * GX;
+function fan(p) {
+  const d = p.filter(c => !c.up).length, u = p.length - d, room = H - TABY - 2 - CH;
+  let fd = 3, fu = 8;
+  if (d * fd + Math.max(0, u - 1) * fu > room) fu = Math.max(4, Math.floor((room - d * fd) / Math.max(1, u - 1)));
+  if (d * fd + Math.max(0, u - 1) * fu > room) fd = 2;
+  const ys = []; let y = TABY;
+  p.forEach((c, i) => { ys.push(y); y += c.up ? fu : fd; });
+  return ys;
+}
+function hitTest(x, y) {
+  const col = Math.floor((x - X0 + 1) / GX); if (col < 0 || col > 6) return null;
+  if (y < TABY - 4) return y >= TOPY && y < TOPY + CH && refAt(0, col) ? { row: 0, col, depth: 0 } : null;
+  const p = G.t[col], ys = fan(p);
+  for (let i = p.length - 1; i >= 0; i--) if (y >= ys[i] && y < ys[i] + CH) return { row: 1, col, depth: i };
+  return { row: 1, col, depth: Math.max(0, p.length - 1) };
+}
+
+// ---------- drawing ----------
+function pip(s, x, y, g = ctx) { g.fillStyle = s < 2 ? RED : INK; for (let i = 0; i < 25; i++) if (PIP[s][i] === '1') g.fillRect(x + i % 5, y + (i / 5 | 0), 1, 1); }
+function bigPip(s, x, y, g = ctx, k = 2) { g.fillStyle = s < 2 ? RED : INK; for (let i = 0; i < 49; i++) if (BIG[s][i] === '1') g.fillRect(x + (i % 7) * k, y + (i / 7 | 0) * k, k, k); }
+function card(c, x, y, g = ctx) {
+  g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(x + 1, y + 1, CW, CH);
+  g.fillStyle = '#0b0b0a'; g.fillRect(x, y, CW, CH);
+  if (!c.up) {
+    g.fillStyle = '#c9461a'; g.fillRect(x + 1, y + 1, CW - 2, CH - 2);
+    g.fillStyle = '#e8622c'; for (let j = 0; j < CH - 4; j++) for (let i = 0; i < CW - 4; i++) if ((i + j) % 4 === 0) g.fillRect(x + 2 + i, y + 2 + j, 1, 1);
+    g.fillStyle = '#ffd0b0'; g.fillRect(x + 9, y + 10, 2, 8); g.fillRect(x + 6, y + 13, 8, 2); g.fillRect(x + 8, y + 17, 4, 1);  // small plane
+    return;
+  }
+  g.fillStyle = PAPER; g.fillRect(x + 1, y + 1, CW - 2, CH - 2);
+  g.fillStyle = PAPER2; g.fillRect(x + 1, y + CH - 2, CW - 2, 1);
+  const col = c.s < 2 ? RED : INK, rk = RANK[c.r];
+  text3(g, rk, x + 2, y + 2, col);
+  pip(c.s, x + CW - 7, y + 2, g);
+  if (c.r > 10) { // court cards: a framed panel with the big pip
+    g.fillStyle = c.s < 2 ? '#f6c9b4' : '#cfd6e0'; g.fillRect(x + 2, y + 9, CW - 4, CH - 11);
+    g.fillStyle = col; g.fillRect(x + 2, y + 9, CW - 4, 1); g.fillRect(x + 2, y + CH - 3, CW - 4, 1);
+    bigPip(c.s, x + 3, y + 11, g);
+  } else bigPip(c.s, x + 3, y + 11, g);
+}
+function slot(x, y, label) {
+  ctx.fillStyle = '#16181d'; ctx.fillRect(x, y, CW, CH);
+  ctx.fillStyle = '#262a33'; ctx.fillRect(x, y, CW, 1); ctx.fillRect(x, y + CH - 1, CW, 1); ctx.fillRect(x, y, 1, CH); ctx.fillRect(x + CW - 1, y, 1, CH);
+  if (label != null) { ctx.globalAlpha = .35; text3(ctx, label, x + (CW - w3(label)) / 2 | 0, y + 12, '#7d889b'); ctx.globalAlpha = 1; }
+}
+const posOf = (row, col, depth) => {
+  if (row === 0) return [colX(col), TOPY];
+  const p = G.t[col]; if (!p.length) return [colX(col), TABY];
+  return [colX(col), fan(p)[Math.min(depth, p.length - 1)]];
+};
+const mm = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+function frame(dt) {
+  // felt: dark graphite with a faint dither
+  ctx.fillStyle = '#101216'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#13161b'; for (let y = 0; y < H; y += 2) for (let x = (y / 2) % 2 ? 1 : 0; x < W; x += 4) ctx.fillRect(x, y, 1, 1);
+  if (winFx) return winDraw(dt);
+  const lifted = c => hold && hold.cards.includes(c);
+  // deck and turned card
+  slot(colX(0), TOPY);
+  if (G.stock.length) { card({ up: false }, colX(0), TOPY); if (G.stock.length > 12) { ctx.fillStyle = '#0b0b0a'; ctx.fillRect(colX(0) + CW, TOPY + 2, 1, CH - 2); } }
+  slot(colX(1), TOPY);
+  const wt = top(G.waste); if (G.waste.length > 1 && lifted(wt)) card(G.waste[G.waste.length - 2], colX(1), TOPY);
+  if (wt && !lifted(wt)) card(wt, colX(1), TOPY);
+  // clock and moves in the gap
+  const t = Math.floor(timeT); text3(ctx, mm(t), colX(2) + ((CW - w3(mm(t))) >> 1), TOPY + 6, '#e9eef6');
+  text3(ctx, G.moves, colX(2) + ((CW - w3(G.moves)) >> 1), TOPY + 14, '#ff6a3a');
+  if (best != null) text3(ctx, mm(best), colX(2) + ((CW - w3(mm(best))) >> 1), TOPY + 22, '#4a5060');
+  for (let i = 0; i < 4; i++) {
+    const p = G.f[i]; slot(colX(3 + i), TOPY, 'A');
+    const tp = top(p); if (tp && lifted(tp)) { if (p.length > 1) card(p[p.length - 2], colX(3 + i), TOPY); } else if (tp) card(tp, colX(3 + i), TOPY);
+  }
+  // stacks
+  for (let c = 0; c < 7; c++) {
+    const p = G.t[c], ys = fan(p); slot(colX(c), TABY, 'K');
+    p.forEach((cd, i) => { if (!lifted(cd)) card(cd, colX(c), ys[i]); });
+  }
+  // marker and the lifted cards
+  const sx = shake > 0 ? Math.round(Math.sin(shake * 60) * 2) : 0;
+  const [mx, my] = posOf(cur.row, cur.col, cur.depth);
+  if (hold) {
+    const ref = refAt(cur.row, cur.col), p = ref && pile(ref);
+    let hy;
+    if (hold.ref[0] === ref[0] && hold.ref[1] === ref[1]) hy = ref[0] === 't' ? fan(p)[p.length - hold.cards.length] : TOPY;
+    else if (cur.row === 0) hy = TOPY + 4;
+    else hy = p.length ? fan(p)[p.length - 1] + 10 : TABY;
+    hold.cards.forEach((cd, i) => card(cd, mx + sx + 1, hy - 3 + i * 8));
+  }
+  const blink = (performance.now() / 260 | 0) % 2 === 0 || hold;
+  if (blink) {
+    ctx.fillStyle = '#ff6a3a';
+    const h = cur.row === 1 && G.t[cur.col].length ? (fan(G.t[cur.col]).slice(-1)[0] - my) + CH : CH;
+    ctx.fillRect(mx - 1 + sx, my - 1, CW + 2, 1); ctx.fillRect(mx - 1 + sx, my + h, CW + 2, 1);
+    ctx.fillRect(mx - 1 + sx, my - 1, 1, h + 2); ctx.fillRect(mx + CW + sx, my - 1, 1, h + 2);
+  }
+  if (msg) { ctx.font = FONT; ctx.textBaseline = 'top'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(9,11,16,.85)'; ctx.fillRect(0, H - 16, W, 16); ctx.fillStyle = '#ff6a3a'; ctx.fillText(msg.s, W / 2, H - 12); ctx.textAlign = 'left'; }
+}
+// win: the suit piles throw their cards across the table, leaving trails
+function winDraw(dt) {
+  const fx = winFx, g = fx.trail.getContext('2d');
+  fx.t += dt; fx.next -= dt;
+  if (fx.next <= 0 && fx.cards.length < 52) {
+    const k = fx.cards.length, i = k % 4, r = 13 - (k / 4 | 0);
+    fx.cards.push({ c: { s: G.f[i][0].s, r, up: true }, x: colX(3 + i), y: TOPY, vx: -(30 + Math.random() * 50) * (Math.random() < .2 ? -1 : 1), vy: -Math.random() * 30 });
+    fx.next = .09;
+  }
+  for (const p of fx.cards) {
+    if (p.x < -CW || p.x > W) continue;
+    p.vy += 260 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+    if (p.y > H - CH) { p.y = H - CH; p.vy *= -.72; }
+    card(p.c, Math.round(p.x), Math.round(p.y), g);
+  }
+  ctx.drawImage(fx.trail, 0, 0);
+  ctx.font = FONT; ctx.textBaseline = 'top'; ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(9,11,16,.82)'; ctx.fillRect(0, 58, W, 40);
+  ctx.fillStyle = '#e8501e'; ctx.fillRect(0, 58, W, 1); ctx.fillRect(0, 97, W, 1);
+  ctx.fillStyle = '#e9eef6'; ctx.fillText('CLEARED FOR DEPARTURE', W / 2, 63);
+  ctx.fillStyle = '#ff6a3a'; ctx.fillText(mm(Math.round(timeT)) + ' · ' + G.moves + ' MOVES', W / 2, 74);
+  ctx.fillStyle = '#7d889b'; ctx.fillText(PA.TOUCH ? 'PICK: NEW DEAL' : 'SPACE: NEW DEAL', W / 2, 85);
+  ctx.textAlign = 'left';
+}
+
+let last = performance.now(), autoT = 0;
+function loop(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  if (!won && !document.hidden && G.moves > 0) timeT += dt;
+  if (shake > 0) shake -= dt;
+  if (msg && (msg.t -= dt) <= 0) msg = null;
+  if (autoRun && !won && (autoT += dt) > .09) {
+    autoT = 0; let moved = false;
+    for (let c = 0; c < 7 && !moved; c++) { const tp = top(G.t[c]); if (tp) for (let i = 0; i < 4; i++) if (canPlace([tp], ['f', i])) { moveCards(['t', c], 1, ['f', i]); moved = true; break; } }
+    if (!moved) autoRun = false;
+  }
+  frame(dt);
+  requestAnimationFrame(loop);
+}
+deal();
+(document.fonts ? document.fonts.load(FONT) : Promise.resolve()).catch(() => {}).then(() => requestAnimationFrame(loop));
+window.__pat = { get G() { return G; }, get cur() { return cur; }, get hold() { return hold; }, get won() { return won; }, auto, pick, deal, win() { G.t = [[], [], [], [], [], [], []]; G.stock = []; G.waste = []; for (let s = 0; s < 4; s++) G.f[s] = Array.from({ length: 13 }, (_, r) => ({ s, r: r + 1, up: true })); G.moves = 99; checkWin(); } };
+})();
+</script>
+</body>
+</html>
