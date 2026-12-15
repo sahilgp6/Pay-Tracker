@@ -3,7 +3,7 @@
 // there is no signal, so the lab and its briefing map open in the air. Map tiles are saved separately by the map
 // itself. Your data is never cached here: it lives in the browser's local storage on your device.
 
-const BUILD = 134;                                    // set by tools/lab-offline.py from lab.js, so every build installs afresh
+const BUILD = 135;                                    // set by tools/lab-offline.py from lab.js, so every build installs afresh
 const CACHE = 'pay-tracker-lab-v7-b' + BUILD;
 const SCOPE = self.registration.scope;               // .../lab/
 const ROOT = new URL('../', SCOPE).href;              // .../ (for the shared PDF reader)
@@ -32,6 +32,7 @@ const PRECACHE = [
   'world3d.js',
   'delay/fade.js',
   'delay/index.html',
+  'delay/assets/cargo_top.png',
   'delay/assets/heli_back.png',
   'delay/assets/heli_cockpit.png',
   'delay/assets/heli_enemy.png',
@@ -40,6 +41,7 @@ const PRECACHE = [
   'delay/assets/jet_cockpit.png',
   'delay/assets/jet_enemy.png',
   'delay/assets/jet_top.png',
+  'delay/assets/patience_top.png',
   'delay/assets/ship_back.png',
   'delay/assets/ship_cockpit.png',
   'delay/assets/ship_enemy.png',
@@ -52,13 +54,16 @@ const PRECACHE = [
   'delay/assets/tank_cockpit.png',
   'delay/assets/tank_enemy.png',
   'delay/assets/tank_top.png',
+  'delay/engine/arcade.js',
   'delay/engine/engine.js',
   'delay/engine/pw.css',
   'delay/fonts/silkscreen-400.woff2',
   'delay/fonts/silkscreen-700.woff2',
   'delay/fonts/silkscreen.css',
+  'delay/games/cargo.html',
   'delay/games/heli.html',
   'delay/games/jet.html',
+  'delay/games/patience.html',
   'delay/games/ship.html',
   'delay/games/sub.html',
   'delay/games/tank.html',
