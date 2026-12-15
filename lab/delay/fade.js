@@ -25,7 +25,7 @@
   document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
   document.addEventListener('touchend', (e) => {
     const now = Date.now();
-    if (now - last < 350 && !(e.target.closest && e.target.closest('a[href]'))) e.preventDefault();
+    if (e.cancelable && now - last < 350 && !(e.target.closest && e.target.closest('a[href]'))) e.preventDefault();
     last = now;
   }, { passive: false });
 })();
