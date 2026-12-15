@@ -17,3 +17,15 @@
     setTimeout(() => { location.href = a.href; }, 260);
   });
 })();
+
+/* iPhone: stop double-tap zoom and pinch zoom on every Delay page */
+(() => {
+  let last = 0;
+  document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
+  document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
+  document.addEventListener('touchend', (e) => {
+    const now = Date.now();
+    if (now - last < 350 && !(e.target.closest && e.target.closest('a[href]'))) e.preventDefault();
+    last = now;
+  }, { passive: false });
+})();

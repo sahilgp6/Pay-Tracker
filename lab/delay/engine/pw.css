@@ -80,3 +80,7 @@ html.pw-touch .back { display: none; }
   .sh-l { left: calc(env(safe-area-inset-left) + 16px); } .sh-r { right: calc(env(safe-area-inset-right) + 16px); }
   .minis { left: auto; right: calc(env(safe-area-inset-right) + 20px); bottom: auto; top: 60px; gap: 18px; }
 }
+
+/* no double-tap zoom anywhere in Delay mode */
+html, body, a, button, canvas { touch-action: manipulation; }
+html.pw-touch, html.pw-touch body, html.pw-touch canvas, .deck, .deck * { touch-action: none; }

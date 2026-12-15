@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#090b10">
 <title>Short Final</title>
 <link rel="stylesheet" href="../fonts/silkscreen.css">
@@ -38,6 +38,8 @@ function setup() {
   L = { gy: 206, sa: 470 + Math.random() * (150 - len) | 0, seed: Math.random() * 9, base: -(Math.random() * (4 + level * 3.5)), gust: level * 1.6, len };
   L.sb = L.sa + len; L.aim = L.sa + 10;
   P = { x: 10, y: 84 + Math.random() * 20, s: 58, th: -.05, fuel: 100, flaps: false, vy: 0, vx: 0, ground: false, sink: 0 };
+  if (typeof pad !== 'undefined' && pad.aux) pad.label(pad.aux, 'FLAPS');
+  thrust = false; brake = false;
   state = 'fly'; msg = { t: 2.2, s: 'STRIP ' + level + ' · ' + len * 8 + ' M' }; parts = [];
   drawSky();
 }
@@ -53,7 +55,7 @@ function fly(dt) {
     if (thrust && P.fuel > 0) { acc += 38; P.fuel = Math.max(0, P.fuel - dt * 6.5); }
     P.s = Math.max(8, P.s + acc * dt);
     // below the stall speed the wing gives up: sink builds and the nose drops
-    if (P.s < vs) { P.sink = Math.min(80, P.sink + (vs - P.s) * 2.4 * dt * 10); P.th -= (vs - P.s) * .01 * dt * 10; }
+    if (P.s < vs) { P.sink = Math.min(80, P.sink + (vs - P.s) * 2.4 * dt * 10); P.th = Math.max(-.6, P.th - (vs - P.s) * .01 * dt * 10); }
     else P.sink = Math.max(0, P.sink - 40 * dt);
     P.vx = P.s * Math.cos(P.th) + w;
     P.vy = -P.s * Math.sin(P.th) + 4 + P.sink;
@@ -78,7 +80,6 @@ function fly(dt) {
     if (P.x > L.sb + 2 && P.vx > 3) return crash('RAN OFF THE END');
     if (P.vx < .8) stopped();
   }
-  Snd.engine && 0;
 }
 function dust(x, n) { for (let i = 0; i < n; i++) parts.push({ x, y: L.gy - 1, vx: -10 - Math.random() * 20, vy: -Math.random() * 14, t: .6 + Math.random() * .4, c: '#c9b48a' }); }
 function crash(why) {
