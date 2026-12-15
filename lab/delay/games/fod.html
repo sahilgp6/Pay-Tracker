@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090b10">
+<title>FOD Sweep</title>
+<link rel="stylesheet" href="../fonts/silkscreen.css">
+<script src="../fade.js"></script>
+<link rel="stylesheet" href="../engine/pw.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+<a class="back" href="../index.html">&larr; ALL GAMES</a>
+<script src="../engine/arcade.js"></script>
+<script>
+/* FOD SWEEP: loose debris is hidden under the runway slabs. Clear every slab without lifting one with debris under it.
+   A number says how many of the eight slabs around it hide debris. Tap a slab to lift it, hold a slab to flag it.
+   Or: stick moves the marker, LIFT (FIRE) lifts, FLAG (BOOST) flags, NEW on the shoulder starts a fresh runway.
+   Lifting a number that already has all its flags around it lifts the rest of its neighbours. The first lift is safe. */
+(() => {
+'use strict';
+const { Snd, text3, w3, store } = PA;
+const W = 160, H = 160, N = 12, CS = 12, OX = 8, OY = 14, MINES = 22;
+const { ctx, cv, at } = PA.canvas(W, H);
+const FONT = '8px Silkscreen, monospace';
+const NUMC = ['', '#5cd0dc', '#62b444', '#ff6a3a', '#b57edc', '#d8431a', '#2a86d2', '#f4f1ea', '#f2c14e'];
+
+let g, cur = { x: 5, y: 5 }, state, timeT, flags, boom = null, best = store.get('fod.best', null), shake = 0;
+const nb = (x, y) => { const o = []; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if ((i || j) && x + i >= 0 && y + j >= 0 && x + i < N && y + j < N) o.push([x + i, y + j]); return o; };
+function reset() {
+  g = Array.from({ length: N }, () => Array.from({ length: N }, () => ({ m: false, open: false, flag: false, n: 0 })));
+  state = 'fresh'; timeT = 0; flags = 0; boom = null;
+}
+function lay(sx, sy) { // after the first lift, so the first slab and its neighbours are clear
+  const safe = new Set([sx + ',' + sy, ...nb(sx, sy).map(p => p.join(','))]);
+  let k = 0; while (k < MINES) { const x = Math.random() * N | 0, y = Math.random() * N | 0; if (g[y][x].m || safe.has(x + ',' + y)) continue; g[y][x].m = true; k++; }
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) g[y][x].n = nb(x, y).filter(([a, b]) => g[b][a].m).length;
+  state = 'play';
+}
+function open(x, y) {
+  const c = g[y][x]; if (c.open || c.flag) return 0;
+  if (c.m) { c.open = true; lose(x, y); return 0; }
+  let k = 0; const st = [[x, y]];
+  while (st.length) { const [a, b] = st.pop(), d = g[b][a]; if (d.open || d.flag) continue; d.open = true; k++; if (!d.n) for (const p of nb(a, b)) if (!g[p[1]][p[0]].open) st.push(p); }
+  return k;
+}
+function lift(x, y) {
+  if (state === 'over' || state === 'won') return reset();
+  if (state === 'fresh') lay(x, y);
+  const c = g[y][x];
+  if (c.flag) return Snd.tone(140, .05, 'square', .08);
+  let k = 0;
+  if (c.open && c.n) { // chord
+    const around = nb(x, y), f = around.filter(([a, b]) => g[b][a].flag).length;
+    if (f !== c.n) { shake = .2; return Snd.tone(140, .05, 'square', .08); }
+    for (const [a, b] of around) { k += open(a, b); if (state !== 'play') return; }
+  } else k = open(x, y);
+  if (state !== 'play') return;
+  if (k) Snd.tone(k > 1 ? 520 : 420, .04, 'square', .1, k > 1 ? 1.5 : 1);
+  checkWin();
+}
+function flag(x, y) {
+  if (state !== 'play' && state !== 'fresh') return;
+  const c = g[y][x]; if (c.open) return;
+  c.flag = !c.flag; flags += c.flag ? 1 : -1; Snd.tone(c.flag ? 700 : 350, .04, 'triangle', .2);
+}
+function lose(x, y) {
+  state = 'over'; boom = { x, y, t: 0 }; shake = .4;
+  for (const r of g) for (const c of r) if (c.m && !c.flag) c.open = true;
+  Snd.tone(90, .5, 'sawtooth', .35, .3);
+}
+function checkWin() {
+  if (g.every(r => r.every(c => c.m || c.open))) {
+    state = 'won'; for (const r of g) for (const c of r) if (c.m) c.flag = true; flags = MINES;
+    const t = Math.round(timeT); if (best == null || t < best) { best = t; store.set('fod.best', best); }
+    Snd.tune([523, 659, 784, 1046], .08);
+  }
+}
+PA.deck({ fire: 'LIFT', boost: 'FLAG', shoulder: 'NEW', repeat: { delay: 240, rate: 90 } }, {
+  onDir(dx, dy) { cur.x = Math.max(0, Math.min(N - 1, cur.x + dx)); cur.y = Math.max(0, Math.min(N - 1, cur.y + dy)); Snd.tone(800, .012, 'square', .04); },
+  onFire() { lift(cur.x, cur.y); },
+  onBoost() { flag(cur.x, cur.y); },
+  onShoulder() { reset(); Snd.tune([392, 523], .05); },
+});
+// touch: tap to lift, hold to flag
+let press = null;
+const cellAt = e => { const [x, y] = at(e); const cx = Math.floor((x - OX) / CS), cy = Math.floor((y - OY) / CS); return cx >= 0 && cy >= 0 && cx < N && cy < N ? [cx, cy] : null; };
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault(); Snd.init(); const c = cellAt(e); if (!c) return;
+  cur = { x: c[0], y: c[1] };
+  if (state === 'over' || state === 'won') { reset(); return; }
+  press = { id: e.pointerId, c, done: false, x: e.clientX, y: e.clientY, t: setTimeout(() => { press.done = true; flag(c[0], c[1]); if (navigator.vibrate) navigator.vibrate(15); }, 380) };
+});
+const up = e => { if (!press || e.pointerId !== press.id) return; clearTimeout(press.t); if (!press.done) lift(press.c[0], press.c[1]); press = null; };
+cv.addEventListener('pointerup', up);
+cv.addEventListener('pointercancel', () => { if (press) clearTimeout(press.t); press = null; });
+cv.addEventListener('pointermove', e => { if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 14) { clearTimeout(press.t); press = null; } });
+cv.addEventListener('contextmenu', e => { e.preventDefault(); const c = cellAt(e); if (c) flag(c[0], c[1]); });
+
+// ---------- drawing ----------
+const mm = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+function debris(x, y) {
+  ctx.fillStyle = '#1d1c1a'; ctx.fillRect(x + 3, y + 5, 6, 3); ctx.fillRect(x + 4, y + 4, 4, 5);
+  ctx.fillStyle = '#9aa3ad'; ctx.fillRect(x + 4, y + 5, 3, 2); ctx.fillStyle = '#e9eef6'; ctx.fillRect(x + 4, y + 5, 1, 1);
+  ctx.fillStyle = '#6b737d'; ctx.fillRect(x + 7, y + 3, 1, 2); ctx.fillRect(x + 2, y + 8, 2, 1);
+}
+function flagIcon(x, y) {
+  ctx.fillStyle = '#1d1c1a'; ctx.fillRect(x + 5, y + 2, 1, 8); ctx.fillRect(x + 3, y + 9, 5, 1);
+  ctx.fillStyle = '#ff6a3a'; ctx.fillRect(x + 6, y + 2, 4, 3); ctx.fillStyle = '#ffd0b0'; ctx.fillRect(x + 6, y + 2, 4, 1);
+}
+function frame(dt) {
+  ctx.fillStyle = '#090b10'; ctx.fillRect(0, 0, W, H);
+  const sx = shake > 0 ? Math.round(Math.sin(shake * 70) * 2) : 0;
+  ctx.fillStyle = '#26282c'; ctx.fillRect(OX - 3 + sx, OY - 3, N * CS + 6, N * CS + 6);
+  // runway edge lights
+  ctx.fillStyle = (performance.now() / 500 | 0) % 2 ? '#f2c14e' : '#8a6a1e';
+  for (let i = 0; i < N; i++) { ctx.fillRect(OX - 3 + sx, OY + i * CS + 5, 1, 2); ctx.fillRect(OX + N * CS + 2 + sx, OY + i * CS + 5, 1, 2); }
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const c = g[y][x], X = OX + x * CS + sx, Y = OY + y * CS;
+    if (!c.open) {
+      ctx.fillStyle = '#3e4148'; ctx.fillRect(X, Y, CS, CS);
+      ctx.fillStyle = '#7c818a'; ctx.fillRect(X, Y, CS - 1, CS - 1);
+      ctx.fillStyle = '#9aa0a8'; ctx.fillRect(X, Y, CS - 1, 1); ctx.fillRect(X, Y, 1, CS - 1);
+      ctx.fillStyle = '#6e737b'; ctx.fillRect(X + 3, Y + 5, 1, 1); ctx.fillRect(X + 8, Y + 8, 1, 1);
+      if (c.flag) flagIcon(X, Y);
+      if (state === 'over' && c.flag && !c.m) { ctx.fillStyle = '#d8431a'; for (let i = 0; i < 8; i++) { ctx.fillRect(X + 2 + i, Y + 2 + i, 1, 1); ctx.fillRect(X + 9 - i, Y + 2 + i, 1, 1); } }
+    } else {
+      ctx.fillStyle = boom && boom.x === x && boom.y === y ? '#d8431a' : '#2f3237'; ctx.fillRect(X, Y, CS, CS);
+      ctx.fillStyle = '#383b41'; ctx.fillRect(X, Y, CS, 1); ctx.fillRect(X, Y, 1, CS);
+      if (c.m) debris(X, Y);
+      else if (c.n) text3(ctx, c.n, X + 3, Y + 1, NUMC[c.n], 2);
+    }
+  }
+  // marker (only after the stick or keys move it, or always on keyboard)
+  const blink = (performance.now() / 280 | 0) % 2 === 0;
+  if (blink && state !== 'won') { ctx.fillStyle = '#ff6a3a'; const X = OX + cur.x * CS + sx - 1, Y = OY + cur.y * CS - 1; ctx.fillRect(X, Y, CS + 2, 1); ctx.fillRect(X, Y + CS + 1, CS + 2, 1); ctx.fillRect(X, Y, 1, CS + 2); ctx.fillRect(X + CS + 1, Y, 1, CS + 2); }
+  // hud
+  ctx.font = FONT; ctx.textBaseline = 'top'; ctx.fillStyle = '#e9eef6'; ctx.fillText('FOD', 8, 2); ctx.fillStyle = '#ff6a3a'; ctx.fillText('SWEEP', 30, 2);
+  const left = MINES - flags; text3(ctx, left, 92, 3, '#ff6a3a'); flagIcon(80, 0);
+  text3(ctx, mm(timeT), 120 - w3(mm(timeT)) / 2 | 0, 3, '#e9eef6');
+  if (best != null) text3(ctx, mm(best), W - 8 - w3(mm(best)), 3, '#4a5060');
+  if (state === 'won' || state === 'over') {
+    ctx.fillStyle = 'rgba(9,11,16,.86)'; ctx.fillRect(OX, 62, N * CS, 36); ctx.fillStyle = '#e8501e'; ctx.fillRect(OX, 62, N * CS, 1); ctx.fillRect(OX, 97, N * CS, 1);
+    ctx.textAlign = 'center'; ctx.fillStyle = state === 'won' ? '#fff27a' : '#e9eef6'; ctx.fillText(state === 'won' ? 'RUNWAY CLEAR · ' + mm(timeT) : 'DEBRIS HIT', W / 2, 68);
+    ctx.fillStyle = '#7d889b'; ctx.fillText(PA.TOUCH ? 'TAP OR LIFT: NEW RUNWAY' : 'SPACE: NEW RUNWAY', W / 2, 82); ctx.textAlign = 'left';
+  }
+}
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  if (state === 'play' && !document.hidden) timeT += dt;
+  if (shake > 0) shake -= dt;
+  frame(dt); requestAnimationFrame(loop);
+}
+reset();
+(document.fonts ? document.fonts.load(FONT) : Promise.resolve()).catch(() => {}).then(() => requestAnimationFrame(loop));
+window.__fod = { get g() { return g; }, get state() { return state; }, get cur() { return cur; }, lift, flag };
+})();
+</script>
+</body>
+</html>

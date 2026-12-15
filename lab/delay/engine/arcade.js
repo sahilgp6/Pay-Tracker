@@ -35,7 +35,8 @@ const F3 = {
   '0':'111101101101111','1':'010110010010111','2':'111001111100111','3':'111001111001111','4':'101101111001001',
   '5':'111100111001111','6':'111100111101111','7':'111001010010010','8':'111101111101111','9':'111101111001111',
   'A':'010101111101101','J':'001001001101010','Q':'010101101111011','K':'101101110101101',':':'000010000010000',' ':'000000000000000',
-  '-':'000000111000000','/':'001001010100100','.':'000000000000010',
+  '-':'000000111000000',
+  'B':'110101110101110','C':'011100100100011','D':'110101101101110','E':'111100110100111','F':'111100110100100','G':'011100101101011','H':'101101111101101','I':'111010010010111','L':'100100100100111','M':'101111111101101','N':'110101101101101','O':'010101101101010','P':'110101110100100','R':'110101110101101','S':'011100010001110','T':'111010010010010','U':'101101101101111','V':'101101101101010','W':'101101111111101','X':'101101010101101','Y':'101101010010010','Z':'111001010100111','+':'000010111010000','/':'001001010100100','.':'000000000000010',
 };
 function text3(ctx, s, px, py, col, sc = 1) {
   ctx.fillStyle = col; s = String(s).toUpperCase();
@@ -83,7 +84,7 @@ function deck(opts, h) {
     };
     const minis = d.querySelector('.minis');
     pad.fire = key('pk-fire', opts.fire, () => h.onFire && h.onFire(), () => h.onFireUp && h.onFireUp());
-    pad.boost = key('pk-boost', opts.boost, () => h.onBoost && h.onBoost());
+    pad.boost = key('pk-boost', opts.boost, () => h.onBoost && h.onBoost(), () => h.onBoostUp && h.onBoostUp());
     if (opts.aux) pad.aux = key('pk-aux', opts.aux, () => h.onAux && h.onAux());
     if (opts.shoulder) pad.sh = key('sh sh-r', opts.shoulder, () => h.onShoulder && h.onShoulder());
     key('pk-mini', 'GAMES', () => { document.documentElement.classList.add('fd-out'); setTimeout(() => { location.href = '../index.html'; }, 240); }, null, minis);
@@ -96,6 +97,7 @@ function deck(opts, h) {
       if (m > R) { dx *= R / m; dy *= R / m; }
       cap.style.transform = `translate(${dx}px,${dy}px)`;
       const ax = dx / R, ay = dy / R;
+      h.onStick && h.onStick(ax, ay);   // analog games read the stick directly
       // a thumb drifting off the axis it is pushing along should not flip to the other one, so the current axis
       // holds until the other is clearly stronger
       const X = Math.abs(ax), Y = Math.abs(ay);
@@ -106,14 +108,18 @@ function deck(opts, h) {
     };
     joy.addEventListener('pointerdown', e => { e.preventDefault(); Snd.init(); sid = e.pointerId; try { joy.setPointerCapture(e.pointerId); } catch (err) {} joy.classList.add('on'); mv(e); });
     joy.addEventListener('pointermove', e => { if (e.pointerId === sid) mv(e); });
-    const ju = e => { if (e.pointerId !== sid) return; sid = null; joy.classList.remove('on'); cap.style.transform = ''; setDir(0, 0); };
+    const ju = e => { if (e.pointerId !== sid) return; sid = null; joy.classList.remove('on'); cap.style.transform = ''; setDir(0, 0); h.onStick && h.onStick(0, 0); };
     joy.addEventListener('pointerup', ju); joy.addEventListener('pointercancel', ju); joy.addEventListener('lostpointercapture', ju);
     document.addEventListener('gesturestart', e => e.preventDefault());
   }
   // keyboard
   const dirs = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], a: [-1, 0], d: [1, 0], w: [0, -1], s: [0, 1] };
   const down = new Set();
-  const kdir = () => { let x = 0, y = 0; for (const k of down) { const v = dirs[k]; if (v) { x = v[0] || x; y = v[1] || y; } } if (x && y) y = 0; setDir(x, y); };
+  const kdir = () => {
+    let x = 0, y = 0; for (const k of down) { const v = dirs[k]; if (v) { x = v[0] || x; y = v[1] || y; } }
+    if (h.onStick) { const m = Math.hypot(x, y) || 1; h.onStick(x / m, y / m); }
+    if (x && y) y = 0; setDir(x, y);
+  };
   addEventListener('keydown', e => {
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     Snd.init();
@@ -121,6 +127,7 @@ function deck(opts, h) {
     if (e.repeat) return;
     if (k === ' ' || k === 'Enter') { e.preventDefault(); h.onFire && h.onFire(); }
     else if (k === 'Shift' || k === 'x') h.onBoost && h.onBoost();
+    else if ((k === 'b' || k === 'c') && h.onAux) h.onAux();
     else if (k === 'z') h.onAux && h.onAux();
     else if (k === 'p' || k === 'Escape') h.onShoulder && h.onShoulder();
     else if (k === 'm') { Snd.setMuted(!Snd.muted); label(pad.mute, Snd.muted ? 'SOUND' : 'MUTE'); }
@@ -129,8 +136,9 @@ function deck(opts, h) {
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (dirs[k]) { down.delete(k); kdir(); }
     if (k === ' ' || k === 'Enter') h.onFireUp && h.onFireUp();
+    if (k === 'Shift' || k === 'x') h.onBoostUp && h.onBoostUp();
   });
-  addEventListener('blur', () => { down.clear(); setDir(0, 0); });
+  addEventListener('blur', () => { down.clear(); setDir(0, 0); h.onStick && h.onStick(0, 0); });
   return pad;
 }
 

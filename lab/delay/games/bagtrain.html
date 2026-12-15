@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090b10">
+<title>Bag Train</title>
+<link rel="stylesheet" href="../fonts/silkscreen.css">
+<script src="../fade.js"></script>
+<link rel="stylesheet" href="../engine/pw.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+<a class="back" href="../index.html">&larr; ALL GAMES</a>
+<script src="../engine/arcade.js"></script>
+<script>
+/* BAG TRAIN: drive the baggage tug round the apron. Every bag you pick up adds a cart to the train. Don't hit the
+   apron edge, a cone or your own carts. Stick steers, TURBO (BOOST) held runs faster for double points,
+   GO (FIRE) starts, PAUSE on the shoulder. Every fifth bag a cone goes down; a gold bag is worth more but won't wait. */
+(() => {
+'use strict';
+const { Snd, text3, w3, store } = PA;
+const W = 160, H = 160, C = 8, GX = 4, GY = 14, COLS = 19, ROWS = 18;
+const { ctx } = PA.canvas(W, H);
+const FONT = '8px Silkscreen, monospace';
+const BAGC = ['#d8431a', '#2a6fd2', '#3f9a4a', '#7b4fc4', '#f4f1ea'];
+
+let train, dir, queue, bag, gold, cones, score, bags, state = 'title', stepT = 0, turbo = false, best = store.get('bagtrain.best', 0), flash = 0, dead = 0;
+const free = (x, y) => !train.some(p => p.x === x && p.y === y) && !cones.some(c => c.x === x && c.y === y) && !(bag && bag.x === x && bag.y === y) && !(gold && gold.x === x && gold.y === y);
+const spot = () => { for (let i = 0; i < 500; i++) { const x = 1 + Math.random() * (COLS - 2) | 0, y = 1 + Math.random() * (ROWS - 2) | 0; if (free(x, y) && Math.abs(x - train[0].x) + Math.abs(y - train[0].y) > 3) return { x, y }; } return null; };
+function reset() {
+  train = [{ x: 6, y: 9, c: null }, { x: 5, y: 9, c: null }, { x: 4, y: 9, c: null }];
+  dir = [1, 0]; queue = []; cones = []; score = 0; bags = 0; gold = null; bag = null; bag = { ...spot(), c: BAGC[0] };
+  state = 'play'; stepT = 0; dead = 0; Snd.tune([392, 494, 587], .06);
+}
+const interval = () => Math.max(.065, .17 - bags * .0035) * (turbo ? .55 : 1);
+function step() {
+  if (queue.length) { const d = queue.shift(); if (d[0] !== -dir[0] || d[1] !== -dir[1]) dir = d; }
+  const h = train[0], nx = h.x + dir[0], ny = h.y + dir[1];
+  const grow = bag && nx === bag.x && ny === bag.y, g = gold && nx === gold.x && ny === gold.y;
+  const body = grow ? train : train.slice(0, -1);
+  if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS || body.some(p => p.x === nx && p.y === ny) || cones.some(c => c.x === nx && c.y === ny)) return crash();
+  // the carts follow; each keeps the bag it carries
+  const cs = train.map(p => p.c);
+  train.unshift({ x: nx, y: ny, c: null });
+  if (!grow) train.pop();
+  for (let i = 1; i < train.length; i++) train[i].c = cs[i - 1] !== undefined ? cs[i - 1] : null;
+  if (grow) {
+    train[1].c = bag.c; bags++; score += turbo ? 20 : 10; flash = .12;
+    Snd.tune([660, 880], .04, 'square', .14);
+    if (bags % 5 === 0) { const s = spot(); if (s) cones.push(s); }
+    if (!gold && bags % 7 === 3) { const s = spot(); if (s) gold = { ...s, t: 6 }; }
+    const s = spot(); bag = s ? { ...s, c: BAGC[bags % BAGC.length] } : null;
+  }
+  if (g) { score += turbo ? 100 : 50; gold = null; Snd.tune([784, 988, 1175, 1568], .05, 'square', .16); flash = .2; }
+  if (!grow && !g) Snd.tone(turbo ? 160 : 120, .02, 'square', .03);
+}
+function crash() {
+  state = 'over'; dead = 1; if (score > best) { best = score; store.set('bagtrain.best', best); }
+  Snd.tone(200, .4, 'sawtooth', .3, .2);
+}
+PA.deck({ fire: 'GO', boost: 'TURBO', shoulder: 'PAUSE', repeat: { delay: 9999, rate: 9999 } }, {
+  onDir(dx, dy) { if (state !== 'play') return; const last = queue.length ? queue[queue.length - 1] : dir; if ((dx !== last[0] || dy !== last[1]) && queue.length < 3) queue.push([dx, dy]); },
+  onFire() { if (state === 'paused') state = 'play'; else if (state !== 'play') reset(); },
+  onBoost() { turbo = true; if (state !== 'play' && state !== 'paused') reset(); }, onBoostUp() { turbo = false; },
+  onShoulder() { if (state === 'play') state = 'paused'; else if (state === 'paused') state = 'play'; },
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') state = 'paused'; });
+
+// ---------- drawing ----------
+function apron() {
+  ctx.fillStyle = '#090b10'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#3a3d44'; ctx.fillRect(GX - 2, GY - 2, COLS * C + 4, ROWS * C + 4);
+  ctx.fillStyle = '#5b5f66'; ctx.fillRect(GX, GY, COLS * C, ROWS * C);
+  ctx.fillStyle = '#62666e'; for (let y = 0; y < ROWS; y += 3) for (let x = 0; x < COLS; x += 3) ctx.fillRect(GX + x * C, GY + y * C, C * 3 - 1, C * 3 - 1);   // slabs
+  ctx.fillStyle = '#c9a43a'; for (let x = GX + 4; x < GX + COLS * C - 4; x += 6) ctx.fillRect(x, GY + 9 * C + 3, 3, 1);   // taxi line
+  for (let y = GY + 4; y < GY + ROWS * C - 4; y += 6) ctx.fillRect(GX + 9 * C + 3, y, 1, 3);
+  ctx.fillStyle = '#d8431a'; for (let x = GX - 2; x < GX + COLS * C + 2; x += 8) { ctx.fillRect(x, GY - 2, 4, 2); ctx.fillRect(x + 4, GY + ROWS * C, 4, 2); }   // edge stripes
+}
+const px = (x, y) => [GX + x * C, GY + y * C];
+function tug(p, d) {
+  const [x, y] = px(p.x, p.y);
+  ctx.fillStyle = '#1d1c1a'; ctx.fillRect(x, y, C, C);
+  ctx.fillStyle = '#f2c14e'; ctx.fillRect(x + 1, y + 1, C - 2, C - 2);
+  ctx.fillStyle = '#fff0b0'; ctx.fillRect(x + 1, y + 1, C - 2, 1);
+  // cab window towards the front
+  ctx.fillStyle = '#2a6fd2';
+  if (d[0] === 1) ctx.fillRect(x + 5, y + 2, 2, 4); else if (d[0] === -1) ctx.fillRect(x + 1, y + 2, 2, 4); else if (d[1] === 1) ctx.fillRect(x + 2, y + 5, 4, 2); else ctx.fillRect(x + 2, y + 1, 4, 2);
+  if ((performance.now() / 200 | 0) % 2) { ctx.fillStyle = '#ff8a3a'; ctx.fillRect(x + 3, y + 3, 2, 2); }   // beacon
+}
+function cart(p) {
+  const [x, y] = px(p.x, p.y);
+  ctx.fillStyle = '#1d1c1a'; ctx.fillRect(x + 1, y + 1, C - 2, C - 2);
+  ctx.fillStyle = '#8a929e'; ctx.fillRect(x + 1, y + 1, C - 2, C - 3);
+  if (p.c) { ctx.fillStyle = p.c; ctx.fillRect(x + 2, y + 2, 4, 3); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(x + 2, y + 4, 4, 1); }
+  ctx.fillStyle = '#101010'; ctx.fillRect(x + 1, y + 6, 2, 1); ctx.fillRect(x + 5, y + 6, 2, 1);
+}
+function suitcase(b, col) {
+  const [x, y] = px(b.x, b.y), bob = (performance.now() / 300 | 0) % 2;
+  ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(x + 1, y + 6, 6, 1);
+  ctx.fillStyle = col; ctx.fillRect(x + 1, y + 2 - bob, 6, 4);
+  ctx.fillStyle = '#1d1c1a'; ctx.fillRect(x + 3, y + 1 - bob, 2, 1); ctx.fillRect(x + 1, y + 4 - bob, 6, 1);
+}
+function frame() {
+  apron();
+  for (const c of cones) { const [x, y] = px(c.x, c.y); ctx.fillStyle = '#ff6a3a'; ctx.fillRect(x + 3, y + 1, 2, 2); ctx.fillRect(x + 2, y + 3, 4, 2); ctx.fillStyle = '#f4f1ea'; ctx.fillRect(x + 2, y + 3, 4, 1); ctx.fillStyle = '#1d1c1a'; ctx.fillRect(x + 1, y + 5, 6, 2); }
+  if (bag) suitcase(bag, bag.c);
+  if (gold) { suitcase(gold, (performance.now() / 120 | 0) % 2 ? '#f2c14e' : '#fff27a'); }
+  if (train) { for (let i = train.length - 1; i >= 1; i--) cart(train[i]); tug(train[0], dir); }
+  if (flash > 0) { ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.fillRect(GX, GY, COLS * C, ROWS * C); }
+  // hud
+  ctx.font = FONT; ctx.textBaseline = 'top'; ctx.fillStyle = '#e9eef6'; ctx.fillText('BAG', 4, 2); ctx.fillStyle = '#ff6a3a'; ctx.fillText('TRAIN', 26, 2);
+  text3(ctx, score || 0, 96 - w3(score || 0), 3, '#f2c14e'); text3(ctx, 'B ' + best, W - 4 - w3('B ' + best), 3, '#4a5060');
+  if (turbo && state === 'play') text3(ctx, 'X2', 102, 3, '#ff6a3a');
+  const card = (a, b, c) => {
+    ctx.fillStyle = 'rgba(9,11,16,.86)'; ctx.fillRect(GX, 56, COLS * C, 46); ctx.fillStyle = '#e8501e'; ctx.fillRect(GX, 56, COLS * C, 1); ctx.fillRect(GX, 101, COLS * C, 1);
+    ctx.textAlign = 'center'; ctx.fillStyle = '#e9eef6'; ctx.fillText(a, W / 2, 62); ctx.fillStyle = '#ff6a3a'; ctx.fillText(b, W / 2, 74); ctx.fillStyle = '#7d889b'; ctx.fillText(c, W / 2, 87); ctx.textAlign = 'left';
+  };
+  if (state === 'title') card('BAG TRAIN', 'LOAD EVERY BAG', PA.TOUCH ? 'PRESS GO' : 'PRESS SPACE');
+  else if (state === 'paused') card('PAUSED', '', PA.TOUCH ? 'GO TO CARRY ON' : 'SPACE TO CARRY ON');
+  else if (state === 'over') card('TRAIN STOPPED', bags + ' BAGS · ' + score, PA.TOUCH ? 'GO: AGAIN' : 'SPACE: AGAIN');
+}
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  if (flash > 0) flash -= dt;
+  if (state === 'play') {
+    stepT += dt; while (stepT >= interval() && state === 'play') { stepT -= interval(); step(); }
+    if (gold && (gold.t -= dt) <= 0) gold = null;
+  }
+  frame(); requestAnimationFrame(loop);
+}
+train = null; cones = [];
+(document.fonts ? document.fonts.load(FONT) : Promise.resolve()).catch(() => {}).then(() => requestAnimationFrame(loop));
+window.__bag = { get state() { return state; }, get train() { return train; }, get dir() { return dir; }, get bags() { return bags; }, get bag() { return bag; } };
+})();
+</script>
+</body>
+</html>

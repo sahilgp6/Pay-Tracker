@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090b10">
+<title>Short Final</title>
+<link rel="stylesheet" href="../fonts/silkscreen.css">
+<script src="../fade.js"></script>
+<link rel="stylesheet" href="../engine/pw.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+<a class="back" href="../index.html">&larr; ALL GAMES</a>
+<script src="../engine/arcade.js"></script>
+<script>
+/* SHORT FINAL: put the aircraft down on a short strip and stop before the end. Pull the stick down for nose up,
+   push it up for nose down (like the other games). Hold THRUST (FIRE) for power, which burns fuel. FLAPS (third key)
+   let you fly slower but add drag. Hold BRAKE (BOOST) for spoilers in the air and wheel brakes on the ground.
+   Touch down on the strip gently (sink under 30) with the nose level or a little up. The PAPI lights by the strip
+   show the glide path: two white and two red is on the slope. Each strip is shorter, windier and gustier. */
+(() => {
+'use strict';
+const { Snd, text3, w3, store } = PA;
+const W = 240, H = 240;
+const { ctx } = PA.canvas(W, H);
+const FONT = '8px Silkscreen, monospace';
+const G = 55, WORLD = 640;
+
+let cam = 0, land = null, L, P, input = { ay: 0 }, thrust = false, brake = false, state = 'title', msg = null, level = 1, total = 0, best = store.get('final.best', 0), T = 0, sky = null, parts = [];
+const ground = x => {
+  if (x >= L.sa - 6 && x <= L.sb + 10) return L.gy;
+  const taper = x < L.sa ? Math.min(1, (L.sa - 6 - x) / 90) : .5;   // the ground flattens out on the approach
+  return L.gy - Math.max(0, (Math.sin(x * .045 + L.seed) * 8 + Math.sin(x * .11 + L.seed * 2) * 4 + 5) * taper);
+};
+function setup() {
+  const len = Math.max(40, 86 - (level - 1) * 7);
+  L = { gy: 206, sa: 470 + Math.random() * (150 - len) | 0, seed: Math.random() * 9, base: -(Math.random() * (4 + level * 3.5)), gust: level * 1.6, len };
+  L.sb = L.sa + len; L.aim = L.sa + 10;
+  P = { x: 10, y: 84 + Math.random() * 20, s: 58, th: -.05, fuel: 100, flaps: false, vy: 0, vx: 0, ground: false, sink: 0 };
+  state = 'fly'; msg = { t: 2.2, s: 'STRIP ' + level + ' · ' + len * 8 + ' M' }; parts = [];
+  drawSky();
+}
+const wind = () => L.base + Math.sin(T * .7) * L.gust + Math.sin(T * 1.9 + 1) * L.gust * .4;
+
+// ---------- flight ----------
+function fly(dt) {
+  const w = wind();
+  if (!P.ground) {
+    P.th = Math.max(-.6, Math.min(.6, P.th + input.ay * .9 * dt));
+    const vs = P.flaps ? 24 : 33;
+    let acc = -(.011 + (P.flaps ? .007 : 0) + (brake ? .012 : 0)) * P.s * P.s / 10 - G * Math.sin(P.th);
+    if (thrust && P.fuel > 0) { acc += 38; P.fuel = Math.max(0, P.fuel - dt * 6.5); }
+    P.s = Math.max(8, P.s + acc * dt);
+    // below the stall speed the wing gives up: sink builds and the nose drops
+    if (P.s < vs) { P.sink = Math.min(80, P.sink + (vs - P.s) * 2.4 * dt * 10); P.th -= (vs - P.s) * .01 * dt * 10; }
+    else P.sink = Math.max(0, P.sink - 40 * dt);
+    P.vx = P.s * Math.cos(P.th) + w;
+    P.vy = -P.s * Math.sin(P.th) + 4 + P.sink;
+    P.x += P.vx * dt; P.y += P.vy * dt;
+    if (P.y < 12) { P.y = 12; P.th = Math.min(P.th, 0); }
+    if (P.x > WORLD + 12) return goAround();
+    if (P.x < -12) { P.x = -12; }
+    // contact
+    if (P.y + 2 >= ground(P.x)) {
+      const onStrip = P.x >= L.sa && P.x <= L.sb, gentle = P.vy < 30, att = P.th > -.07 && P.th < .34;
+      if (onStrip && gentle && att) {
+        P.ground = true; P.y = L.gy - 2; P.td = { x: P.x, vy: P.vy }; P.th = 0;
+        Snd.tone(120, .12, 'triangle', .25); dust(P.x, 6);
+        msg = { t: 1.2, s: P.vy < 12 ? 'BUTTER' : P.vy < 22 ? 'FIRM' : 'ARRIVAL' };
+      } else crash(!onStrip ? (P.x < L.sa ? 'SHORT OF THE STRIP' : 'PAST THE STRIP') : !gentle ? 'TOO HARD' : 'BAD ATTITUDE');
+    }
+  } else {
+    // roll-out: wheel brakes, some thrust if held, a little rolling drag
+    const dec = (brake ? 42 : 7) + .004 * P.vx * P.vx - (thrust && P.fuel > 0 ? 30 : 0);
+    P.vx = Math.max(0, P.vx - dec * dt); P.x += P.vx * dt;
+    if (brake && P.vx > 4 && Math.random() < .3) dust(P.x - 4, 1);
+    if (P.x > L.sb + 2 && P.vx > 3) return crash('RAN OFF THE END');
+    if (P.vx < .8) stopped();
+  }
+  Snd.engine && 0;
+}
+function dust(x, n) { for (let i = 0; i < n; i++) parts.push({ x, y: L.gy - 1, vx: -10 - Math.random() * 20, vy: -Math.random() * 14, t: .6 + Math.random() * .4, c: '#c9b48a' }); }
+function crash(why) {
+  state = 'crash'; msg = { t: 99, s: why };
+  for (let i = 0; i < 30; i++) parts.push({ x: P.x, y: P.y, vx: (Math.random() - .5) * 90, vy: -Math.random() * 70, t: 1 + Math.random(), c: ['#ff6a3a', '#f2c14e', '#3a3a3a', '#e8501e'][i % 4], g: 1 });
+  Snd.tone(70, .6, 'sawtooth', .35, .3);
+  if (total > best) { best = total; store.set('final.best', best); }
+}
+function goAround() { state = 'crash'; msg = { t: 99, s: 'WENT AROUND' }; Snd.tone(300, .2, 'triangle', .2, .6); if (total > best) { best = total; store.set('final.best', best); } }
+function stopped() {
+  state = 'down';
+  const td = P.td, aimPts = Math.max(0, 300 - Math.abs(td.x - L.aim) * 8), soft = Math.max(0, 400 - td.vy * 13), left = Math.round((L.sb - P.x) * 6), fuel = Math.round(P.fuel * 3);
+  const pts = Math.round(aimPts + soft + left + fuel); total += pts;
+  P.score = { aimPts: Math.round(aimPts), soft: Math.round(soft), left, fuel, pts };
+  if (total > best) { best = total; store.set('final.best', best); }
+  Snd.tune([523, 659, 784], .08);
+}
+
+// ---------- input ----------
+const pad = PA.deck({ fire: 'THRUST', boost: 'BRAKE', aux: 'FLAPS', shoulder: 'RESTART' }, {
+  onStick(ax, ay) { input.ay = ay; },
+  onDir() {},
+  onFire() { if (state === 'title') { level = 1; total = 0; return setup(); } if (state === 'down') { level++; return setup(); } if (state === 'crash') { level = 1; total = 0; return setup(); } thrust = true; },
+  onFireUp() { thrust = false; },
+  onBoost() { brake = true; }, onBoostUp() { brake = false; },
+  onAux() { if (state !== 'fly' || P.ground) return; P.flaps = !P.flaps; pad.label(pad.aux, P.flaps ? 'FLAPS 2' : 'FLAPS'); Snd.tone(P.flaps ? 300 : 400, .15, 'triangle', .15, P.flaps ? .8 : 1.2); },
+  onShoulder() { level = 1; total = 0; setup(); },
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden) { thrust = false; brake = false; } });
+
+// ---------- drawing ----------
+const B4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+function drawSky() {
+  sky = document.createElement('canvas'); sky.width = W; sky.height = H; let g = sky.getContext('2d');
+  const top = [255, 176, 120], mid = [255, 214, 170], low = [130, 170, 210];
+  const cols = level % 3 === 1 ? [[46, 64, 112], [232, 120, 90], [255, 200, 140]] : level % 3 === 2 ? [[86, 150, 220], [150, 200, 240], [220, 236, 246]] : [[20, 26, 52], [60, 52, 104], [200, 110, 120]];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const t = y / 210 * 2 + (B4[(y & 3) * 4 + (x & 3)] + .5) / 16 * .9 - .45; const k = Math.max(0, Math.min(2, Math.floor(t)));
+    const c = cols[k]; g.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`; g.fillRect(x, y, 1, 1);
+  }
+  g.fillStyle = level % 3 === 0 ? '#e9eef6' : '#fff0c8'; g.beginPath(); g.arc(190, 60, level % 3 === 0 ? 6 : 10, 0, 7); g.fill();
+  // far hills (they stay put, like the sky)
+  g.fillStyle = 'rgba(40,40,70,.45)'; for (let x = 0; x < W; x++) { const h = 22 + Math.sin(x * .03 + L.seed) * 8 + Math.sin(x * .09) * 3; g.fillRect(x, L.gy - h, 1, h); }
+  // near ground and the strip scroll with the aircraft
+  land = document.createElement('canvas'); land.width = WORLD + 40; land.height = H; const sg = g; g = land.getContext('2d');
+  for (let x = 0; x < WORLD + 40; x++) {
+    const gy = Math.round(ground(x));
+    for (let y = gy; y < H; y++) { const d = (B4[(y & 3) * 4 + (x & 3)] + .5) / 16; g.fillStyle = y - gy < 2 ? '#6fbf4a' : (d + (y - gy) / 40 > .9 ? '#2e6b30' : '#3e8a3c'); g.fillRect(x, y, 1, 1); }
+  }
+  // trees on the hills before the strip
+  for (let x = 20; x < L.sa - 14; x += 17 + (x * 7 % 11)) { const gy = Math.round(ground(x)); g.fillStyle = '#1f4a26'; g.fillRect(x - 2, gy - 7, 5, 6); g.fillRect(x - 1, gy - 9, 3, 2); g.fillStyle = '#4a2f1e'; g.fillRect(x, gy - 2, 1, 2); }
+  // the strip
+  g.fillStyle = '#2a2b2f'; g.fillRect(L.sa - 4, L.gy, L.len + 8, 4); g.fillStyle = '#3a3c41'; g.fillRect(L.sa - 4, L.gy, L.len + 8, 1);
+  g.fillStyle = '#f4f1ea'; for (let i = 0; i < 4; i++) g.fillRect(L.sa + i * 2, L.gy + 1, 1, 2);   // threshold bars
+  for (let x = L.sa + 14; x < L.sb - 6; x += 8) g.fillRect(x, L.gy + 2, 4, 1);                      // centre line
+  g.fillStyle = '#d8431a'; g.fillRect(L.sb, L.gy - 1, 2, 1); g.fillRect(L.sb + 4, L.gy - 1, 2, 1);   // end lights
+  g.fillStyle = '#f2c14e'; g.fillRect(L.aim, L.gy + 1, 3, 2);                                        // aiming point
+}
+function plane(x, y, th) {
+  x -= cam;
+  // side view, about 13 x 6 pixels, drawn by turning each pixel with the pitch
+  const px = [];
+  const body = [[-6, 0], [-5, 0], [-4, 0], [-3, 0], [-2, 0], [-1, 0], [0, 0], [1, 0], [2, 0], [3, 0], [4, 0], [5, 0], [-5, -1], [-4, -1], [-3, -1], [-2, -1], [-1, -1], [0, -1], [1, -1], [2, -1], [3, -1], [4, -1], [-6, -2], [-6, -3], [-5, -2]];
+  const wing = [[-1, 0], [0, 0], [1, 0], [-2, 1], [-1, 1]], win = [[3, -1], [2, -1]], gear = P.ground || P.y > L.gy - 40 ? [[-1, 2], [3, 2]] : [];
+  const c = Math.cos(-th), s = Math.sin(-th);
+  const put = (list, col) => { ctx.fillStyle = col; for (const [a, b] of list) ctx.fillRect(Math.round(x + a * c - b * s), Math.round(y + a * s + b * c), 1, 1); };
+  put(body, '#f4f1ea'); put([[-6, -3], [-6, -2], [-5, -2]], '#e8501e'); put(wing, '#c7c2b6'); put(win, '#2a6fd2'); put([[-3, 0], [-2, 0], [-1, 0], [0, 0], [1, 0]].map(([a, b]) => [a, b + 0]), '#d9d3c4'); put(gear, '#1d1c1a');
+  if (thrust && P.fuel > 0 && !P.ground) put([[-7, 0], [-8, 0]], (performance.now() / 60 | 0) % 2 ? '#ff8a3a' : '#fff27a');
+}
+function papi() {
+  // four lights left of the threshold: angle from the aircraft to the aiming point
+  const dx = L.aim - P.x, dy = L.gy - P.y, ang = Math.atan2(dy, Math.max(1, dx)) * 180 / Math.PI;
+  const cuts = [9, 12, 15, 18];   // a steep, short-field approach: on the slope is 12 to 15 degrees
+  for (let i = 0; i < 4; i++) { ctx.fillStyle = ang > cuts[i] ? '#f4f1ea' : '#d8431a'; ctx.fillRect(L.sa - 16 + i * 3 - cam, L.gy - 2, 2, 2); }
+  // and a copy at the screen edge while the strip is still out of sight
+  if (L.sa - cam > W) { ctx.fillStyle = 'rgba(9,11,16,.6)'; ctx.fillRect(W - 18, 26, 16, 6); for (let i = 0; i < 4; i++) { ctx.fillStyle = ang > cuts[i] ? '#f4f1ea' : '#d8431a'; ctx.fillRect(W - 17 + i * 4, 28, 2, 2); } }
+}
+function sock() {
+  const w = wind(), x = L.sb + 8 - cam, y = L.gy - 12; ctx.fillStyle = '#e9eef6'; ctx.fillRect(x, y, 1, 12);
+  const len = Math.min(6, Math.abs(w) / 3 + 1), dir = w < 0 ? -1 : 1, droop = Math.max(0, 3 - Math.abs(w) / 4);
+  for (let i = 1; i <= len; i++) { ctx.fillStyle = i % 2 ? '#ff6a3a' : '#f4f1ea'; ctx.fillRect(x + dir * i, y + Math.round(droop * i / len), 1, 2); }
+}
+function hud() {
+  ctx.font = FONT; ctx.textBaseline = 'top';
+  ctx.fillStyle = 'rgba(9,11,16,.55)'; ctx.fillRect(0, 0, W, 22);
+  ctx.fillStyle = '#e9eef6'; ctx.fillText('SHORT', 4, 3); ctx.fillStyle = '#ff6a3a'; ctx.fillText('FINAL', 40, 3);
+  const spd = Math.round(P ? P.s * 2 : 0), vs = Math.round(P ? P.vy : 0);
+  text3(ctx, 'SPD ' + spd, 82, 4, P && !P.ground && P.s < (P.flaps ? 24 : 33) * 1.12 && (performance.now() / 200 | 0) % 2 ? '#d8431a' : '#e9eef6');
+  text3(ctx, 'SINK ' + Math.max(0, vs), 82, 12, vs >= 30 ? '#d8431a' : vs >= 20 ? '#f2c14e' : '#62b444');
+  const w = Math.round(wind() * 2); text3(ctx, (w <= 0 ? 'HEAD ' : 'TAIL ') + Math.abs(w), 140, 4, '#9aa3ad');
+  text3(ctx, 'FUEL', 140, 12, '#9aa3ad'); ctx.fillStyle = '#121110'; ctx.fillRect(158, 12, 40, 5); ctx.fillStyle = P && P.fuel < 20 ? '#d8431a' : '#f2c14e'; ctx.fillRect(158, 12, Math.round(40 * (P ? P.fuel : 100) / 100), 5);
+  text3(ctx, total, W - 4 - w3(total), 4, '#f2c14e'); text3(ctx, 'L' + level, W - 4 - w3('L' + level), 12, '#7d889b');
+  if (P && P.flaps) text3(ctx, 'FLAPS', 4, 14, '#5cd0dc');
+  if (brake && P && !P.ground) text3(ctx, 'SPLR', 28, 14, '#f2c14e');
+}
+function frame(dt) {
+  cam = Math.max(0, Math.min(WORLD + 40 - W, Math.round(P.x - 90)));
+  ctx.drawImage(sky, 0, 0); ctx.drawImage(land, -cam, 0);
+  papi(); sock();
+  for (const p of parts) { p.t -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += (p.g ? 120 : 20) * dt; if (p.t > 0) { ctx.fillStyle = p.c; ctx.fillRect(Math.round(p.x - cam), Math.round(p.y), 1, 1); } }
+  parts = parts.filter(p => p.t > 0);
+  if (state !== 'crash' || msg.s === 'WENT AROUND') plane(P.x, P.y, P.th);
+  hud();
+  const card = (a, b, c, d) => {
+    ctx.fillStyle = 'rgba(9,11,16,.86)'; ctx.fillRect(20, 70, W - 40, d ? 70 : 52); ctx.fillStyle = '#e8501e'; ctx.fillRect(20, 70, W - 40, 1); ctx.fillRect(20, 70 + (d ? 70 : 52) - 1, W - 40, 1);
+    ctx.textAlign = 'center'; ctx.fillStyle = '#e9eef6'; ctx.fillText(a, W / 2, 78); ctx.fillStyle = '#ff6a3a'; ctx.fillText(b, W / 2, 92);
+    if (d) { ctx.fillStyle = '#9aa3ad'; ctx.fillText(d, W / 2, 106); }
+    ctx.fillStyle = '#7d889b'; ctx.fillText(c, W / 2, d ? 124 : 106); ctx.textAlign = 'left';
+  };
+  if (state === 'title') card('SHORT FINAL', 'LAND IT. STOP IT.', PA.TOUCH ? 'THRUST TO START' : 'SPACE TO START', 'BEST ' + best);
+  else if (state === 'crash') card(msg.s, 'TOTAL ' + total, PA.TOUCH ? 'THRUST: FROM STRIP 1' : 'SPACE: FROM STRIP 1', 'BEST ' + best);
+  else if (state === 'down') { const s = P.score; card('STOPPED · +' + s.pts, 'TOUCHDOWN ' + s.aimPts + ' · SOFT ' + s.soft, PA.TOUCH ? 'THRUST: NEXT STRIP' : 'SPACE: NEXT STRIP', 'STRIP LEFT ' + s.left + ' · FUEL ' + s.fuel); }
+  else if (msg) { ctx.textAlign = 'center'; ctx.fillStyle = '#fff27a'; ctx.fillText(msg.s, W / 2, 30); ctx.textAlign = 'left'; }
+}
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(.04, (now - last) / 1000); last = now;
+  if (state === 'fly') { T += dt; fly(dt); if (msg && (msg.t -= dt) <= 0) msg = null; }
+  frame(dt); requestAnimationFrame(loop);
+}
+setup(); state = 'title'; msg = null;
+(document.fonts ? document.fonts.load(FONT) : Promise.resolve()).catch(() => {}).then(() => requestAnimationFrame(loop));
+window.__fin = { get P() { return P; }, get L() { return L; }, get state() { return state; }, set th(v) { P.th = v; } };
+})();
+</script>
+</body>
+</html>

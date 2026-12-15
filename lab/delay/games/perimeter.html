@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090b10">
+<title>Perimeter</title>
+<link rel="stylesheet" href="../fonts/silkscreen.css">
+<script src="../fade.js"></script>
+<link rel="stylesheet" href="../engine/pw.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+<a class="back" href="../index.html">&larr; ALL GAMES</a>
+<script src="../engine/arcade.js"></script>
+<script>
+/* PERIMETER: rogue drones and rovers are crossing the airfield from the west fence to the hangars in the east.
+   Build towers anywhere on the open field; rovers walk round them, so you shape their path. You can't wall the field
+   off completely. Drones fly straight over everything.
+   Stick moves the marker. BUILD (FIRE) builds the chosen tower, or upgrades the tower under the marker (three levels).
+   TOWER (BOOST) picks the tower type. SELL (third key) sells for most of what you paid. WAVE (shoulder) calls the next
+   wave early for a bonus. On the screen: tap a square to put the marker there, tap it again to build or upgrade.
+   Towers: GUN (cheap, hits ground and air), FROST (slows rovers nearby), MORTAR (splash, ground only, long reach),
+   SAM (homing missiles, deadly to drones). */
+(() => {
+'use strict';
+const { Snd, text3, w3, store } = PA;
+const W = 192, H = 192, CS = 12, GW = 16, GH = 13, OX = 0, OY = 14;
+const { ctx, cv, at } = PA.canvas(W, H);
+const FONT = '8px Silkscreen, monospace';
+const ENTRY = [5, 6, 7], EXIT = [5, 6, 7];
+const TYPES = [
+  { k: 'GUN',    c: '#f2c14e', cost: 10, up: [15, 30], range: [30, 34, 40], rate: [.45, .32, .22], dmg: [4, 7, 12], air: true, ground: true },
+  { k: 'FROST',  c: '#5cd0dc', cost: 18, up: [20, 35], range: [24, 28, 32], rate: [.6, .5, .4], dmg: [0, 1, 2], slow: [.5, .4, .3], air: false, ground: true },
+  { k: 'MORTAR', c: '#ff6a3a', cost: 30, up: [35, 60], range: [52, 58, 66], rate: [2.0, 1.7, 1.4], dmg: [14, 24, 40], splash: [14, 16, 19], air: false, ground: true },
+  { k: 'SAM',    c: '#b57edc', cost: 35, up: [40, 70], range: [56, 64, 72], rate: [1.4, 1.1, .8], dmg: [18, 30, 50], air: true, ground: true, groundMul: .35 },
+];
+const FOES = {
+  rover:  { hp: 14, sp: 16, gold: 2, c: '#9aa3ad' },
+  dash:   { hp: 8,  sp: 30, gold: 2, c: '#62b444' },
+  hauler: { hp: 55, sp: 9,  gold: 6, c: '#d8431a' },
+  split:  { hp: 26, sp: 14, gold: 4, c: '#7b4fc4' },
+  drone:  { hp: 12, sp: 22, gold: 3, c: '#e9eef6', air: true },
+};
+
+let S, cur = { x: 6, y: 6 }, sel = 0, best = store.get('perimeter.best', 0), lastTap = null;
+const rocks = [[3, 1], [4, 1], [11, 11], [12, 11], [9, 3], [2, 10]];
+function newGame() {
+  S = { state: 'build', gold: 70, lives: 20, wave: 0, grid: Array.from({ length: GH }, () => Array(GW).fill(null)), foes: [], shots: [], fx: [], next: 12, q: [], score: 0, msg: { t: 3, s: 'BUILD, THEN CALL A WAVE' } };
+  for (const [x, y] of rocks) S.grid[y][x] = 'rock';
+  S.dist = flow(S.grid);
+}
+// ---------- the maze: distance from every square to the hangars ----------
+function flow(grid) {
+  const d = Array.from({ length: GH }, () => Array(GW).fill(Infinity)), q = [];
+  for (const y of EXIT) if (!grid[y][GW - 1]) { d[y][GW - 1] = 0; q.push([GW - 1, y]); }
+  while (q.length) { const [x, y] = q.shift(); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const a = x + dx, b = y + dy; if (a < 0 || b < 0 || a >= GW || b >= GH || grid[b][a] || d[b][a] !== Infinity) continue; d[b][a] = d[y][x] + 1; q.push([a, b]); } }
+  return d;
+}
+function canBuild(x, y) {
+  if (S.grid[y][x]) return false;
+  if (S.foes.some(f => !f.air && Math.floor(f.x / CS) === x && Math.floor((f.y - OY) / CS) === y)) return false;
+  S.grid[y][x] = 'test'; const d = flow(S.grid); S.grid[y][x] = null;
+  if (ENTRY.some(r => d[r][0] === Infinity)) return false;
+  // every rover on the field must still have a way out
+  return S.foes.every(f => f.air || d[Math.max(0, Math.min(GH - 1, Math.floor((f.y - OY) / CS)))][Math.max(0, Math.min(GW - 1, Math.floor(f.x / CS)))] !== Infinity);
+}
+function act(x, y) {
+  if (S.state === 'over') return newGame();
+  const c = S.grid[y][x];
+  if (c && c !== 'rock') { // upgrade
+    const t = TYPES[c.t]; if (c.lv >= 2) return say('MAX LEVEL');
+    const cost = t.up[c.lv]; if (S.gold < cost) return say('NEED ' + cost);
+    S.gold -= cost; c.spent += cost; c.lv++; Snd.tune([523, 784], .05, 'square', .12); puff(x, y, t.c); return;
+  }
+  if (c === 'rock') return say('ROCK');
+  const t = TYPES[sel]; if (S.gold < t.cost) return say('NEED ' + t.cost);
+  if (!canBuild(x, y)) { Snd.tone(120, .1, 'square', .1); return say('KEEP A WAY THROUGH'); }
+  S.grid[y][x] = { t: sel, lv: 0, cd: 0, spent: t.cost, aim: 0 }; S.gold -= t.cost; S.dist = flow(S.grid);
+  Snd.tone(330, .06, 'square', .14); puff(x, y, t.c);
+}
+function sell(x, y) {
+  const c = S.grid[y][x]; if (!c || c === 'rock') return;
+  const back = Math.floor(c.spent * .7); S.gold += back; S.grid[y][x] = null; S.dist = flow(S.grid);
+  say('+' + back); Snd.tone(600, .05, 'triangle', .15, .6);
+}
+const say = s => { S.msg = { t: 1.2, s }; };
+function puff(x, y, c) { for (let i = 0; i < 10; i++) { const a = i * .63; S.fx.push({ x: x * CS + 6, y: OY + y * CS + 6, vx: Math.cos(a) * 30, vy: Math.sin(a) * 30, t: .3, c }); } }
+
+// ---------- waves ----------
+function callWave() {
+  if (S.state === 'over') return;
+  if (S.q.length) return say('WAVE STILL COMING');
+  const bonus = S.state === 'wave' || S.next > 0 ? Math.ceil(S.next) : 0;
+  S.wave++; S.state = 'wave'; S.gold += bonus; S.next = 0;
+  const n = S.wave, hp = 1 + n * .22 + Math.max(0, n - 10) * .08, list = [];
+  const mix = n % 5 === 0 ? ['hauler', 'hauler', 'rover'] : n % 4 === 0 ? ['drone', 'drone', 'dash'] : n % 3 === 0 ? ['split', 'dash', 'rover'] : n > 6 ? ['rover', 'dash', 'drone', 'split'] : ['rover', 'rover', 'dash'];
+  const count = 8 + Math.min(22, n * 2);
+  for (let i = 0; i < count; i++) list.push({ k: mix[i % mix.length], t: i * Math.max(.35, .9 - n * .025), hp });
+  if (n % 10 === 0) list.push({ k: 'hauler', t: count * .5, hp: hp * 4, boss: true });
+  S.q = list; S.qt = 0;
+  say((n % 10 === 0 ? 'HEAVY WAVE ' : 'WAVE ') + n + (bonus ? ' +' + bonus : ''));
+  Snd.tune([330, 392, 330, 392], .08, 'triangle', .2);
+}
+function spawn(o) {
+  const F = FOES[o.k], row = o.k === 'drone' ? 1 + Math.random() * (GH - 2) : ENTRY[Math.random() * 3 | 0];
+  S.foes.push({ k: o.k, air: !!F.air, hp: F.hp * o.hp, max: F.hp * o.hp, sp: F.sp, gold: F.gold * (o.boss ? 8 : 1), x: -6, y: OY + row * CS + 6, slow: 0, slowK: 1, boss: o.boss, t: Math.random() * 9 });
+}
+
+// ---------- update ----------
+function update(dt) {
+  const s = S;
+  if (s.msg && (s.msg.t -= dt) <= 0) s.msg = null;
+  if (s.q.length) { s.qt += dt; while (s.q.length && s.q[0].t <= s.qt) spawn(s.q.shift()); }
+  if (s.state === 'wave' && !s.q.length && !s.foes.length) { s.state = 'build'; s.next = 15; s.gold += 5 + s.wave; say('WAVE ' + s.wave + ' CLEARED'); }
+  if (s.state === 'build') { s.next -= dt; if (s.next <= 0 && s.wave > 0) callWave(); }
+  // foes
+  for (const f of s.foes) {
+    f.t += dt; if (f.slow > 0) f.slow -= dt; else f.slowK = 1;
+    const sp = f.sp * f.slowK;
+    if (f.air) { f.x += sp * dt; f.y += Math.sin(f.t * 2) * 6 * dt; }
+    else {
+      const cx = Math.floor(f.x / CS), cy = Math.floor((f.y - OY) / CS);
+      let tx, ty;
+      if (f.x < 0) { tx = 6; ty = f.y; }
+      else if (cx >= GW - 1 && s.dist[cy] && s.dist[cy][GW - 1] === 0) { tx = W + 10; ty = f.y; }
+      else {
+        let bd = Infinity, bx = cx, by = cy;
+        for (const [dx, dy] of [[1, 0], [0, 1], [0, -1], [-1, 0]]) { const a = cx + dx, b = cy + dy; if (a < 0 || b < 0 || a >= GW || b >= GH) continue; const d = s.dist[b][a]; if (d < bd) { bd = d; bx = a; by = b; } }
+        // head for the centre of the square first, then on to the best neighbour
+        const ccx = cx * CS + 6, ccy = OY + cy * CS + 6;
+        if (Math.hypot(f.x - ccx, f.y - ccy) > 2 && f.lastC !== cx + ',' + cy) { tx = ccx; ty = ccy; if (Math.hypot(f.x - ccx, f.y - ccy) <= sp * dt + .5) f.lastC = cx + ',' + cy; }
+        else { tx = bx * CS + 6; ty = OY + by * CS + 6; }
+      }
+      const dx = tx - f.x, dy = ty - f.y, d = Math.hypot(dx, dy) || 1, st = Math.min(d, sp * dt);
+      f.x += dx / d * st; f.y += dy / d * st;
+    }
+    if (f.x > W + 4) { f.gone = true; s.lives -= f.boss ? 5 : 1; Snd.tone(150, .2, 'square', .2, .5); if (s.lives <= 0) { s.lives = 0; s.state = 'over'; if (s.wave > best) { best = s.wave; store.set('perimeter.best', best); } Snd.tune([392, 330, 262, 196], .14, 'triangle', .3); } }
+  }
+  // towers
+  for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
+    const c = s.grid[y][x]; if (!c || c === 'rock') continue;
+    const t = TYPES[c.t], lv = c.lv, px = x * CS + 6, py = OY + y * CS + 6, R = t.range[lv];
+    c.cd -= dt; if (c.cd > 0) continue;
+    const inR = s.foes.filter(f => !f.gone && f.hp > 0 && (f.air ? t.air : t.ground) && Math.hypot(f.x - px, f.y - py) <= R);
+    if (!inR.length) continue;
+    if (t.k === 'FROST') { for (const f of inR) if (!f.air) { f.slow = 1; f.slowK = Math.min(f.slowK, t.slow[lv]); f.hp -= t.dmg[lv]; } c.cd = t.rate[lv]; c.pulse = .25; Snd.tone(1800, .03, 'triangle', .03); continue; }
+    // the one furthest along: least distance to go (drones: furthest east)
+    const prog = f => f.air ? -f.x : (s.dist[Math.floor((f.y - OY) / CS)] || [])[Math.floor(f.x / CS)] ?? 99;
+    if (t.k === 'SAM') inR.sort((a, b) => (b.air - a.air) || prog(a) - prog(b)); else inR.sort((a, b) => prog(a) - prog(b));
+    const tg = inR[0]; c.aim = Math.atan2(tg.y - py, tg.x - px); c.cd = t.rate[lv];
+    if (t.k === 'GUN') { s.shots.push({ k: 'b', x: px, y: py, tg, sp: 220, dmg: t.dmg[lv] }); Snd.tone(900, .02, 'square', .04); }
+    if (t.k === 'MORTAR') { s.shots.push({ k: 'm', x: px, y: py, sx: px, sy: py, ex: tg.x + (tg.air ? 0 : 0), ey: tg.y, t: 0, T: .8, dmg: t.dmg[lv], r: t.splash[lv] }); Snd.tone(140, .08, 'square', .12); }
+    if (t.k === 'SAM') { s.shots.push({ k: 's', x: px, y: py, vx: Math.cos(c.aim) * 30, vy: Math.sin(c.aim) * 30, tg, dmg: t.dmg[lv], gm: t.groundMul, t: 0 }); Snd.tone(400, .12, 'sawtooth', .06, 2); }
+  }
+  // shots
+  for (const b of s.shots) {
+    if (b.k === 'b') { if (b.tg.gone || b.tg.hp <= 0) { b.dead = true; continue; } const dx = b.tg.x - b.x, dy = b.tg.y - b.y, d = Math.hypot(dx, dy); if (d < 3) { b.tg.hp -= b.dmg; b.dead = true; } else { b.x += dx / d * b.sp * dt; b.y += dy / d * b.sp * dt; } }
+    if (b.k === 'm') { b.t += dt; const k = b.t / b.T; b.x = b.sx + (b.ex - b.sx) * k; b.y = b.sy + (b.ey - b.sy) * k - Math.sin(k * Math.PI) * 22; if (k >= 1) { b.dead = true; for (const f of s.foes) if (!f.air && Math.hypot(f.x - b.ex, f.y - b.ey) < b.r) f.hp -= b.dmg; for (let i = 0; i < 14; i++) { const a = i * .45; s.fx.push({ x: b.ex, y: b.ey, vx: Math.cos(a) * b.r * 2.5, vy: Math.sin(a) * b.r * 2.5, t: .25, c: i % 2 ? '#ff6a3a' : '#f2c14e' }); } Snd.tone(80, .15, 'sawtooth', .15, .5); } }
+    if (b.k === 's') {
+      b.t += dt; const tg = b.tg;
+      if (tg.gone || tg.hp <= 0) { b.vy -= 0; b.x += b.vx * dt; b.y += b.vy * dt; if (b.t > 1.5) b.dead = true; continue; }
+      const a = Math.atan2(tg.y - b.y, tg.x - b.x), sp = 60 + b.t * 160; b.vx += (Math.cos(a) * sp - b.vx) * Math.min(1, dt * 6); b.vy += (Math.sin(a) * sp - b.vy) * Math.min(1, dt * 6);
+      b.x += b.vx * dt; b.y += b.vy * dt; if (Math.random() < .7) s.fx.push({ x: b.x, y: b.y, vx: 0, vy: 0, t: .25, c: '#7d889b' });
+      if (Math.hypot(tg.x - b.x, tg.y - b.y) < 4) { tg.hp -= b.dmg * (tg.air ? 1 : b.gm); b.dead = true; }
+    }
+  }
+  // deaths
+  for (const f of s.foes) if (f.hp <= 0 && !f.gone) {
+    f.gone = true; s.gold += f.gold; s.score += f.gold * 10;
+    for (let i = 0; i < 8; i++) { const a = Math.random() * 6.3; s.fx.push({ x: f.x, y: f.y, vx: Math.cos(a) * 30, vy: Math.sin(a) * 30, t: .3, c: FOES[f.k].c }); }
+    if (f.k === 'split') for (let i = 0; i < 2; i++) s.foes.push({ k: 'dash', air: false, hp: FOES.dash.hp * (1 + s.wave * .2), max: FOES.dash.hp * (1 + s.wave * .2), sp: FOES.dash.sp, gold: 1, x: f.x + (i ? 3 : -3), y: f.y + (i ? 3 : -3), slow: 0, slowK: 1, t: 0 });
+    Snd.tone(220 + Math.random() * 60, .05, 'square', .07);
+  }
+  for (const p of s.fx) { p.t -= dt; p.x += p.vx * dt; p.y += p.vy * dt; }
+  s.foes = s.foes.filter(f => !f.gone); s.shots = s.shots.filter(b => !b.dead); s.fx = s.fx.filter(p => p.t > 0);
+}
+
+// ---------- input ----------
+const pad = PA.deck({ fire: 'BUILD', boost: TYPES[0].k, aux: 'SELL', shoulder: 'WAVE', repeat: { delay: 220, rate: 85 } }, {
+  onDir(dx, dy) { cur.x = Math.max(0, Math.min(GW - 1, cur.x + dx)); cur.y = Math.max(0, Math.min(GH - 1, cur.y + dy)); Snd.tone(800, .01, 'square', .03); },
+  onFire() { act(cur.x, cur.y); },
+  onBoost() { sel = (sel + 1) % TYPES.length; pad.label(pad.boost, TYPES[sel].k); Snd.tone(600, .03, 'square', .08); },
+  onAux() { sell(cur.x, cur.y); },
+  onShoulder() { if (S.state === 'over') return newGame(); callWave(); },
+});
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault(); Snd.init(); const [x, y] = at(e);
+  if (S.state === 'over') return newGame();
+  if (y >= OY + GH * CS) { // the tower bar along the bottom
+    const i = Math.floor(x / (W / 5)); if (i < 4) { sel = i; pad.label(pad.boost, TYPES[sel].k); Snd.tone(600, .03, 'square', .08); } else callWave(); return;
+  }
+  const cx = Math.floor(x / CS), cy = Math.floor((y - OY) / CS); if (cx < 0 || cy < 0 || cx >= GW || cy >= GH) return;
+  if (cur.x === cx && cur.y === cy && lastTap && performance.now() - lastTap < 4000) act(cx, cy);
+  cur = { x: cx, y: cy }; lastTap = performance.now();
+});
+
+// ---------- drawing ----------
+const B4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+let field = null;
+function drawField() {
+  field = document.createElement('canvas'); field.width = W; field.height = GH * CS; const g = field.getContext('2d');
+  for (let y = 0; y < GH * CS; y++) for (let x = 0; x < W; x++) { const d = (B4[(y & 3) * 4 + (x & 3)] + .5) / 16, n = Math.sin(x * .13 + y * .07) * .2 + Math.sin(x * .05 - y * .11) * .2; g.fillStyle = d + n > .75 ? '#4f8a3a' : d + n > .2 ? '#447d33' : '#3b6f2d'; g.fillRect(x, y, 1, 1); }
+  // the fence on the west, the hangar apron on the east
+  g.fillStyle = '#9aa3ad'; for (let y = 0; y < GH * CS; y += 3) if (!ENTRY.includes(Math.floor(y / CS))) g.fillRect(0, y, 1, 2);
+  g.fillStyle = '#5b5f66'; for (const r of EXIT) g.fillRect(W - 4, r * CS, 4, CS);
+  g.fillStyle = '#c9a43a'; for (const r of EXIT) g.fillRect(W - 4, r * CS + 6, 4, 1);
+  for (const [x, y] of rocks) { g.fillStyle = '#5b5f66'; g.fillRect(x * CS + 2, y * CS + 3, 8, 7); g.fillStyle = '#7c818a'; g.fillRect(x * CS + 3, y * CS + 3, 5, 3); g.fillStyle = '#3a3d44'; g.fillRect(x * CS + 2, y * CS + 9, 8, 1); }
+}
+function tower(c, x, y) {
+  const t = TYPES[c.t], X = x * CS, Y = OY + y * CS;
+  ctx.fillStyle = '#26282c'; ctx.fillRect(X + 1, Y + 1, 10, 10); ctx.fillStyle = '#3e4148'; ctx.fillRect(X + 1, Y + 1, 10, 1);
+  ctx.fillStyle = t.c; ctx.fillRect(X + 3, Y + 3, 6, 6);
+  ctx.fillStyle = '#1d1c1a'; ctx.fillRect(X + 5, Y + 5, 2, 2);
+  // barrel toward the target
+  if (t.k !== 'FROST') { ctx.fillStyle = '#e9eef6'; for (let i = 2; i < (t.k === 'MORTAR' ? 4 : 6); i++) ctx.fillRect(Math.round(X + 6 + Math.cos(c.aim) * i), Math.round(Y + 6 + Math.sin(c.aim) * i), 1, 1); }
+  else if (c.pulse > 0) { ctx.strokeStyle = 'rgba(92,208,220,.5)'; ctx.beginPath(); ctx.arc(X + 6, Y + 6, TYPES[1].range[c.lv] * (1 - c.pulse * 2), 0, 7); ctx.stroke(); }
+  ctx.fillStyle = '#fff27a'; for (let i = 0; i <= c.lv; i++) ctx.fillRect(X + 2 + i * 3, Y + 10, 2, 1);
+}
+function foe(f) {
+  const x = Math.round(f.x), y = Math.round(f.y), F = FOES[f.k], s = f.boss ? 2 : 1;
+  if (f.air) {
+    ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(x - 3, y + 5, 6, 1);
+    ctx.fillStyle = F.c; ctx.fillRect(x - 1, y - 1, 3, 3); ctx.fillStyle = '#7d889b'; const r = (f.t * 20 | 0) % 2;
+    ctx.fillRect(x - 4, y - 3 + r, 3, 1); ctx.fillRect(x + 2, y - 3 + r, 3, 1); ctx.fillRect(x - 4, y + 3 - r, 3, 1); ctx.fillRect(x + 2, y + 3 - r, 3, 1);
+  } else {
+    ctx.fillStyle = '#1d1c1a'; ctx.fillRect(x - 3 * s, y - 2 * s, 6 * s, 5 * s);
+    ctx.fillStyle = f.slow > 0 ? '#5cd0dc' : F.c; ctx.fillRect(x - 2 * s, y - 2 * s, 4 * s, 3 * s);
+    ctx.fillStyle = '#fff27a'; ctx.fillRect(x + s, y - s, 1, 1);
+    if ((f.t * 8 | 0) % 2) { ctx.fillStyle = '#3a3d44'; ctx.fillRect(x - 3 * s, y + 2 * s, 6 * s, 1); }
+  }
+  if (f.hp < f.max) { ctx.fillStyle = '#3a0d0d'; ctx.fillRect(x - 4, y - 6, 8, 1); ctx.fillStyle = '#62b444'; ctx.fillRect(x - 4, y - 6, Math.ceil(8 * Math.max(0, f.hp) / f.max), 1); }
+}
+function draw() {
+  ctx.fillStyle = '#090b10'; ctx.fillRect(0, 0, W, H);
+  ctx.drawImage(field, OX, OY);
+  // path hint: where rovers will walk from the middle gate
+  if (S.state !== 'over') { ctx.fillStyle = 'rgba(255,255,255,.18)'; let x = 0, y = ENTRY[1]; for (let i = 0; i < 80 && S.dist[y][x] > 0; i++) { let bd = Infinity, nx = x, ny = y; for (const [dx, dy] of [[1, 0], [0, 1], [0, -1], [-1, 0]]) { const a = x + dx, b = y + dy; if (a < 0 || b < 0 || a >= GW || b >= GH) continue; if (S.dist[b][a] < bd) { bd = S.dist[b][a]; nx = a; ny = b; } } x = nx; y = ny; ctx.fillRect(x * CS + 5, OY + y * CS + 5, 2, 2); } }
+  for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) { const c = S.grid[y][x]; if (c && c !== 'rock') tower(c, x, y); if (c && c.pulse > 0) c.pulse -= 1 / 60; }
+  for (const f of S.foes) if (!f.air) foe(f);
+  for (const b of S.shots) { ctx.fillStyle = b.k === 'b' ? '#fff27a' : b.k === 'm' ? '#1d1c1a' : '#e9eef6'; ctx.fillRect(Math.round(b.x), Math.round(b.y), b.k === 'm' ? 2 : 1, b.k === 'm' ? 2 : 1); }
+  for (const f of S.foes) if (f.air) foe(f);
+  for (const p of S.fx) { ctx.fillStyle = p.c; ctx.fillRect(Math.round(p.x), Math.round(p.y), 1, 1); }
+  // marker, with the range of what's there or what would be built
+  const c = S.grid[cur.y][cur.x], X = cur.x * CS, Y = OY + cur.y * CS, t = c && c !== 'rock' ? TYPES[c.t] : TYPES[sel];
+  const R = c && c !== 'rock' ? t.range[c.lv] : t.range[0];
+  ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.beginPath(); ctx.arc(X + 6, Y + 6, R, 0, 7); ctx.stroke();
+  if (!c) { ctx.globalAlpha = .5; ctx.fillStyle = t.c; ctx.fillRect(X + 3, Y + 3, 6, 6); ctx.globalAlpha = 1; }
+  const blink = (performance.now() / 260 | 0) % 2 === 0; ctx.fillStyle = blink ? '#ff6a3a' : '#ffd0b0';
+  ctx.fillRect(X, Y, CS, 1); ctx.fillRect(X, Y + CS - 1, CS, 1); ctx.fillRect(X, Y, 1, CS); ctx.fillRect(X + CS - 1, Y, 1, CS);
+  // top bar
+  text3(ctx, '$' + S.gold, 3, 4, '#f2c14e'); text3(ctx, 'HP ' + S.lives, 40, 4, S.lives <= 5 ? '#d8431a' : '#62b444');
+  text3(ctx, 'WAVE ' + S.wave, 80, 4, '#e9eef6');
+  const nx = S.state === 'build' && S.wave > 0 ? 'NEXT ' + Math.ceil(S.next) : S.wave === 0 ? 'READY' : S.q.length ? 'INCOMING' : 'CLEARING';
+  text3(ctx, nx, W - 3 - w3(nx), 4, '#7d889b');
+  // bottom bar: the four towers and the wave call
+  const by = OY + GH * CS + 2;
+  for (let i = 0; i < 4; i++) {
+    const T = TYPES[i], x = i * (W / 5) + 2;
+    ctx.fillStyle = i === sel ? '#3a2a22' : '#16181d'; ctx.fillRect(x, by, W / 5 - 4, H - by - 2);
+    if (i === sel) { ctx.fillStyle = '#ff6a3a'; ctx.fillRect(x, by, W / 5 - 4, 1); }
+    ctx.fillStyle = T.c; ctx.fillRect(x + 2, by + 3, 4, 4);
+    text3(ctx, T.k.slice(0, 3), x + 8, by + 2, '#e9eef6'); text3(ctx, '$' + T.cost, x + 8, by + 9, S.gold >= T.cost ? '#f2c14e' : '#7d4a3a');
+  }
+  const wx = 4 * (W / 5) + 2; ctx.fillStyle = '#16181d'; ctx.fillRect(wx, by, W / 5 - 4, H - by - 2); text3(ctx, 'WAVE', wx + 4, by + 2, '#ff6a3a'); text3(ctx, S.wave + 1, wx + 4, by + 9, '#7d889b');
+  // info on the marked tower
+  if (c && c !== 'rock') { const info = t.k + ' L' + (c.lv + 1) + (c.lv < 2 ? ' UP $' + t.up[c.lv] : ' MAX') + ' SELL $' + Math.floor(c.spent * .7); ctx.fillStyle = 'rgba(9,11,16,.8)'; ctx.fillRect(0, OY, W, 8); text3(ctx, info, 3, OY + 2, '#e9eef6'); }
+  ctx.font = FONT; ctx.textBaseline = 'top'; ctx.textAlign = 'center';
+  if (S.msg && S.state !== 'over') { ctx.fillStyle = 'rgba(9,11,16,.7)'; ctx.fillRect(0, OY + 60, W, 12); ctx.fillStyle = '#fff27a'; ctx.fillText(S.msg.s, W / 2, OY + 62); }
+  if (S.state === 'over') { ctx.fillStyle = 'rgba(9,11,16,.86)'; ctx.fillRect(0, 70, W, 44); ctx.fillStyle = '#e8501e'; ctx.fillRect(0, 70, W, 1); ctx.fillRect(0, 113, W, 1); ctx.fillStyle = '#e9eef6'; ctx.fillText('THE HANGARS ARE OVERRUN', W / 2, 76); ctx.fillStyle = '#ff6a3a'; ctx.fillText('HELD ' + (S.wave - 1) + ' WAVES · BEST ' + best, W / 2, 88); ctx.fillStyle = '#7d889b'; ctx.fillText(PA.TOUCH ? 'BUILD: AGAIN' : 'SPACE: AGAIN', W / 2, 100); }
+  ctx.textAlign = 'left';
+}
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(.04, (now - last) / 1000); last = now;
+  if (S.state !== 'over' && !document.hidden) update(dt);
+  draw(); requestAnimationFrame(loop);
+}
+newGame(); drawField();
+(document.fonts ? document.fonts.load(FONT) : Promise.resolve()).catch(() => {}).then(() => requestAnimationFrame(loop));
+window.__per = { get S() { return S; }, act, sell, callWave, get cur() { return cur; }, set sel(v) { sel = v; } };
+})();
+</script>
+</body>
+</html>
