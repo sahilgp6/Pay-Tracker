@@ -227,7 +227,7 @@ function slotGrid(row) {
 // The roster card: one big slot loader, and small tabs under it choosing what it loads (build 118)
 const ROSTER_MODES = [
   { id: 'paste', tab: 'Paste roster', key: 'PASTE', file: 'Copy Roster', size: 'clipboard', busy: 'PASTING', done: 'PASTED' },
-  { id: 'pastepdf', tab: 'Paste PDF', key: 'PASTE', file: 'roster.pdf', size: 'clipboard', busy: 'PASTING', done: 'PASTED' },
+  // Paste PDF removed in build 145 (it did not work on iPhone); back with the native rebuild
   { id: 'ics', tab: '.ics file', key: 'LOAD', file: 'roster.ics', size: 'calendar', busy: 'READING', done: 'HANDED OVER' },
   { id: 'pdf', tab: 'Roster PDF', key: 'LOAD', file: 'roster.pdf', size: 'PDF', busy: 'READING', done: 'HANDED OVER' },
 ];
@@ -252,6 +252,7 @@ function rosterLoader(pr) {
     const old = $('hw-upload', box); old ? old.replaceWith(u) : box.prepend(u);
     for (const b of pills.children) b.setAttribute('aria-pressed', String(b.dataset.m === rosterMode));
   };
+  pills.style.gridTemplateColumns = `repeat(${Math.min(avail.length, 3)},minmax(0,1fr))`;
   pills.innerHTML = avail.map((m) => `<button type="button" class="hw-pill" data-m="${m.id}">${esc(m.tab)}</button>`).join('');
   pills.addEventListener('click', (e) => {
     e.stopPropagation();
