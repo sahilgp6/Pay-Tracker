@@ -41,6 +41,7 @@ const PRECACHE = [
   'delay/assets/heli_cockpit.png',
   'delay/assets/heli_enemy.png',
   'delay/assets/heli_top.png',
+  'delay/assets/ironvale.glb',
   'delay/assets/jet_back.png',
   'delay/assets/jet_cockpit.png',
   'delay/assets/jet_enemy.png',
@@ -107,6 +108,8 @@ const PRECACHE = [
   'vendor/maplibre/maplibre-gl.mjs',
   'vendor/satellite/satellite.min.js',
   'vendor/three/three.module.min.js',
+  'vendor/three/addons/BufferGeometryUtils.js',
+  'vendor/three/addons/GLTFLoader.js',
 ].map(p => SCOPE + p).concat([
   'icon-192.png',
   'icon-512.png',
