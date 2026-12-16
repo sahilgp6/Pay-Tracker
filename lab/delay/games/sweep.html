@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#090b10">
+<title>Hangar Sweep</title>
+<link rel="stylesheet" href="../fonts/silkscreen.css">
+<script src="../fade.js"></script>
+<link rel="stylesheet" href="../engine/pw.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+<a class="back" href="../index.html">&larr; ALL GAMES</a>
+<script src="../engine/arcade.js"></script>
+<script>
+/* HANGAR SWEEP: a first-person sweep of dark hangars and terminal corridors overrun by rogue drones.
+   Stick: up/down walks, left/right steps sideways. Drag on the picture to turn and aim. Hold FIRE to shoot.
+   RUN (BOOST) held to run. WEAPON (third key) changes weapon. MAP on the shoulder shows the floor plan.
+   Doors open as you walk into them; coloured doors need the keycard of that colour. Reach the green exit pad.
+   Weapons: flare pistol (never runs out), scatter gun (shells, wide spread), rivet cannon (rivets, rapid).
+   Desktop: WASD or arrows move, drag or Q/E turn, Space fires, Shift runs, Z changes weapon, P shows the map. */
+(() => {
+'use strict';
+const { Snd, text3, w3, store } = PA;
+const W = 160, H = 160, VH = 138;              // view is 160 x 138, the HUD strip below
+const { ctx, cv, at } = PA.canvas(W, H);
+const img = ctx.createImageData(W, VH), buf = new Uint32Array(img.data.buffer), zbuf = new Float32Array(W);
+const FONT = '8px Silkscreen, monospace';
+const rgb = (r, g, b) => (255 << 24 | (b & 255) << 16 | (g & 255) << 8 | (r & 255)) >>> 0;
+const shadeC = (c, f) => { const r = c & 255, g = c >> 8 & 255, b = c >> 16 & 255; return rgb(r * f, g * f, b * f); };
+
+// ---------- textures (16 x 16, made here, pixel by pixel) ----------
+function tex(fn) { const t = new Uint32Array(256); for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) t[y * 16 + x] = fn(x, y); return t; }
+const N = (x, y, s = 1) => { const v = Math.sin(x * 12.9898 * s + y * 78.233) * 43758.5453; return v - Math.floor(v); };
+const T = {
+  '#': tex((x, y) => { // hangar: ribbed steel panels with rivets
+    const seam = x === 0 || y === 0 || y === 8, rivet = (x === 2 || x === 13) && (y === 3 || y === 12);
+    const base = 74 + N(x, y) * 14 + (x % 4 === 1 ? 10 : 0);
+    return seam ? rgb(34, 36, 40) : rivet ? rgb(140, 146, 154) : rgb(base, base + 4, base + 10);
+  }),
+  '=': tex((x, y) => { // terminal: tiled wall with an orange band
+    if (y >= 9 && y <= 10) return rgb(232, 98, 44);
+    const tile = x % 8 === 0 || y % 8 === 0; const b = 150 + N(x, y, 2) * 20;
+    return tile ? rgb(96, 92, 86) : rgb(b, b - 6, b - 16);
+  }),
+  'W': tex((x, y) => { // window onto the night apron
+    if (x === 0 || x === 15 || y === 0 || y === 15 || x === 8) return rgb(52, 54, 60);
+    const star = N(x, y, 3) > .93; return y > 11 ? rgb(30, 34, 46) : star ? rgb(220, 226, 240) : rgb(14, 20 + y * 2, 46 + y * 3);
+  }),
+  'D': tex((x, y) => { // door: grey with yellow and black chevrons
+    if (y >= 6 && y <= 9) return ((x + y) >> 1) % 2 ? rgb(242, 193, 78) : rgb(30, 28, 26);
+    return x === 7 || x === 8 ? rgb(40, 42, 46) : rgb(110 + N(x, y) * 10, 114, 120);
+  }),
+  'R': null, 'B': null,
+  'E': tex((x, y) => { const r = Math.hypot(x - 7.5, y - 7.5); return r < 6 ? (r < 3 ? rgb(170, 255, 170) : rgb(60, 200, 90)) : rgb(40, 70, 50); }),
+};
+const keyDoor = c => tex((x, y) => { if (y >= 6 && y <= 9) return c; return x === 7 || x === 8 ? rgb(40, 42, 46) : rgb(96, 98, 104); });
+T.R = keyDoor(rgb(216, 67, 26)); T.B = keyDoor(rgb(42, 111, 210));
+const FLOOR = tex((x, y) => (x === 0 || y === 0) ? rgb(52, 54, 58) : (x === 8 && y === 8) ? rgb(200, 160, 60) : rgb(70 + N(x, y, 4) * 10, 72, 76));
+const CEIL = tex((x, y) => (x % 8 === 0) ? rgb(24, 24, 28) : (y === 7 && x > 2 && x < 13) ? rgb(250, 240, 210) : rgb(36, 38, 44));
+
+// ---------- sprites (16 x 16 maps) ----------
+function spr(rows, pal) { const t = new Uint32Array(256); rows.forEach((r, y) => [...r].forEach((ch, x) => { t[y * 16 + x] = pal[ch] || 0; })); return t; }
+const P = { k: rgb(20, 20, 22), g: rgb(120, 126, 136), G: rgb(170, 176, 186), o: rgb(255, 106, 58), y: rgb(255, 220, 90), r: rgb(216, 67, 26), b: rgb(42, 111, 210), c: rgb(92, 208, 220), w: rgb(240, 240, 240), e: rgb(98, 180, 68), p: rgb(181, 126, 220), d: rgb(60, 62, 68) };
+const SPR = {
+  drone: spr(['................', '..gg........gg..', '.gGGg......gGGg.', '..gg..kkkk..gg..', '...k.kggggk.k...', '....kgGGGGgk....', '....kgGooGgk....', '....kgoyyogk....', '....kgGooGgk....', '....kgggggk.....', '.....kkkkkk.....', '......k..k......', '.....k....k.....', '................', '................', '................'], P),
+  heavy: spr(['................', '.ddd........ddd.', 'dGGGd......dGGGd', '.ddd.kkkkkk.ddd.', '....kddddddk....', '...kdGGGGGGdk...', '..kdGrrGGrrGdk..', '..kdGryGGryGdk..', '..kdGrrGGrrGdk..', '..kdGGGGGGGGdk..', '...kdddddddk....', '...kd.kkkk.dk...', '..kd........dk..', '................', '................', '................'], P),
+  sentry: spr(['................', '................', '.......kk.......', '......kGGk......', '.....kGooGk.....', '.....kGoyGk.....', '......kGGk......', '.......kk.......', '......kddk......', '......kddk......', '.....kddddk.....', '....kddddddk....', '...kddddddddk...', '...kkkkkkkkkk...', '................', '................'], P),
+  bolt: spr(['................', '................', '................', '................', '................', '......oo........', '.....oyyo.......', '.....oyyo.......', '......oo........', '................', '................', '................', '................', '................', '................', '................'], P),
+  keyR: spr(['................', '................', '................', '................', '................', '................', '................', '................', '.....rrrrrr.....', '.....rwwrrr.....', '.....rrrrrr.....', '.....rrkkrr.....', '.....rrrrrr.....', '................', '................', '................'], P),
+  keyB: spr(['................', '................', '................', '................', '................', '................', '................', '................', '.....bbbbbb.....', '.....bwwbbb.....', '.....bbbbbb.....', '.....bbkkbb.....', '.....bbbbbb.....', '................', '................', '................'], P),
+  health: spr(['................', '................', '................', '................', '................', '................', '................', '.....wwwwww.....', '.....wwrrww.....', '.....wrrrrw.....', '.....wwrrww.....', '.....wwwwww.....', '................', '................', '................', '................'], P),
+  ammo: spr(['................', '................', '................', '................', '................', '................', '................', '................', '.....kkkkkk.....', '.....kyyyyk.....', '.....kooook.....', '.....kyyyyk.....', '.....kkkkkk.....', '................', '................', '................'], P),
+  scatter: spr(['................', '................', '................', '................', '................', '................', '................', '................', '................', '..kkkkkkkkkk....', '..kGGGGGGGGgk...', '..kkkkkkdddk....', '.........kdk....', '.........kk.....', '................', '................'], P),
+  cannon: spr(['................', '................', '................', '................', '................', '................', '................', '................', '...kkkkkkkkk....', '..kooooGGGGgk...', '..kooooGGGGgkk..', '...kkkkkddkk....', '........kdk.....', '........kk......', '................', '................'], P),
+  boom: spr(['................', '................', '.....o....o.....', '...o..yoy..o....', '....oyyyyyo.....', '...oyywwwyyo....', '..oyywwwwwyyo...', '...oyywwwyyo....', '....oyyyyyo..o..', '..o..oyyyo......', '.......o........', '................', '................', '................', '................', '................'], P),
+};
+
+// ---------- levels ----------
+const LEVELS = [
+  { name: 'HANGAR 1', map: [
+    '########################',
+    '#P.....#......d..#.....#',
+    '#......#.........D..a..#',
+    '#..+...D....##...#..d..#',
+    '#......#....##...###R###',
+    '###D####.........#.....#',
+    '#......#..s......#..d..#',
+    '#..d...#.........#.....#',
+    '#......####D######..E..#',
+    '#.r....#...a.....#.....#',
+    '#......D.....d...#######',
+    '#..S...#.........WWWWWW#',
+    '########################'] },
+  { name: 'TERMINAL B', map: [
+    '========================',
+    '=P...=....d....=...h...=',
+    '=....D.........D.......=',
+    '=..a.=..==W==..=...+...=',
+    '==D===..=...=..===B=====',
+    '=....=..=.b.=..=.......=',
+    '=.d..=..==D==..=..d.s..=',
+    '=....D.........=.......=',
+    '=..+.=..d...C..=...E...=',
+    '========================'] },
+  { name: 'APRON DEPOT', map: [
+    '########################',
+    '#P..#.....h.....#..d...#',
+    '#...D...........R.....s#',
+    '#.a.#..###D###..#......#',
+    '##D##..#..b..#..###B####',
+    '#...#..#.....#..#......#',
+    '#.d.#..###.###..#.h..E.#',
+    '#...D....d......#......#',
+    '#.+.#.r....s....#..d.+.#',
+    '########################'] },
+];
+let L, map, doors, sprites, foes, shots, pl, lvl = 0, state = 'title', showMap = false, msg = null, hurt = 0, flash = 0, fireHeld = false, run = false, bob = 0, kills = 0, time = 0;
+const WEAP = [
+  { n: 'FLARE PISTOL', rate: .42, dmg: 3, spread: .02, pellets: 1, ammo: null, col: rgb(255, 120, 60) },
+  { n: 'SCATTER GUN', rate: .75, dmg: 2, spread: .13, pellets: 6, ammo: 'shells', col: rgb(255, 220, 120) },
+  { n: 'RIVET CANNON', rate: .09, dmg: 2, spread: .03, pellets: 1, ammo: 'rivets', col: rgb(150, 230, 255) },
+];
+function load(i) {
+  L = LEVELS[i]; map = L.map.map(r => [...r]); doors = {}; sprites = []; foes = []; shots = [];
+  const keep = pl ? { hp: pl.hp, have: pl.have, shells: pl.shells, rivets: pl.rivets, w: pl.w } : { hp: 100, have: [true, false, false], shells: 0, rivets: 0, w: 0 };
+  pl = { x: 1.5, y: 1.5, a: 0, keys: {}, cd: 0, ...keep };
+  map.forEach((row, y) => row.forEach((c, x) => {
+    const at = { x: x + .5, y: y + .5 };
+    if (c === 'P') { pl.x = at.x; pl.y = at.y; row[x] = '.'; }
+    else if ('dhs'.includes(c)) { const k = c === 'd' ? 'drone' : c === 'h' ? 'heavy' : 'sentry'; foes.push({ ...at, k, hp: k === 'heavy' ? 24 : k === 'sentry' ? 10 : 6, cd: 1 + Math.random(), hit: 0, z: k === 'sentry' ? 0 : .1 }); row[x] = '.'; }
+    else if ('ra+SCb'.includes(c)) { sprites.push({ ...at, k: { r: 'keyR', b: 'keyB', a: 'ammo', '+': 'health', S: 'scatter', C: 'cannon' }[c] }); row[x] = '.'; }
+    else if ('DRB'.includes(c)) doors[x + ',' + y] = { open: 0, want: 0, t: 0 };
+  }));
+  // face the open side
+  for (const [a, dx, dy] of [[0, 1, 0], [Math.PI / 2, 0, 1], [Math.PI, -1, 0], [-Math.PI / 2, 0, -1]]) if (map[Math.floor(pl.y + dy)][Math.floor(pl.x + dx)] === '.') { pl.a = a; break; }
+  msg = { t: 2.2, s: L.name }; state = 'play';
+}
+const cell = (x, y) => (map[y | 0] || [])[x | 0] || '#';
+const solid = (x, y) => { const c = cell(x, y); if (c === '.' || c === 'E') return false; const d = doors[(x | 0) + ',' + (y | 0)]; return !(d && d.open > .9); };
+
+// ---------- rendering ----------
+function render() {
+  const dx = Math.cos(pl.a), dy = Math.sin(pl.a), px = -dy * .66, py = dx * .66, half = VH / 2, horizon = half + Math.round(Math.sin(bob) * 1.5);
+  // floor and ceiling, cast per row
+  for (let y = 0; y < VH; y++) {
+    const isFloor = y > horizon, p = isFloor ? y - horizon : horizon - y; if (p === 0) { for (let x = 0; x < W; x++) buf[y * W + x] = 0xff000000; continue; }
+    const rowD = (half) / p, sx = (dx - px) * rowD, sy = (dy - py) * rowD, stx = (px * 2) * rowD / W, sty = (py * 2) * rowD / W;
+    let fx = pl.x + sx, fy = pl.y + sy; const f = Math.max(0, Math.min(1, 1.05 - rowD / 6.5)) * (isFloor ? .95 : .8), t = isFloor ? FLOOR : CEIL;
+    for (let x = 0; x < W; x++) { const tx = (fx * 16 & 15), ty = (fy * 16 & 15); buf[y * W + x] = shadeC(t[ty * 16 + tx], f); fx += stx; fy += sty; }
+  }
+  // walls
+  for (let x = 0; x < W; x++) {
+    const cam = 2 * x / W - 1, rx = dx + px * cam, ry = dy + py * cam;
+    let mx = pl.x | 0, my = pl.y | 0; const ddx = Math.abs(1 / rx), ddy = Math.abs(1 / ry);
+    let stepX, stepY, sdx, sdy, side = 0, hit = 0, c, dist = 30, wallX = 0;
+    if (rx < 0) { stepX = -1; sdx = (pl.x - mx) * ddx; } else { stepX = 1; sdx = (mx + 1 - pl.x) * ddx; }
+    if (ry < 0) { stepY = -1; sdy = (pl.y - my) * ddy; } else { stepY = 1; sdy = (my + 1 - pl.y) * ddy; }
+    for (let i = 0; i < 64 && !hit; i++) {
+      if (sdx < sdy) { sdx += ddx; mx += stepX; side = 0; } else { sdy += ddy; my += stepY; side = 1; }
+      c = cell(mx, my); if (c === '.') continue;
+      if (c === 'E') continue;
+      const d = side === 0 ? (mx - pl.x + (1 - stepX) / 2) / rx : (my - pl.y + (1 - stepY) / 2) / ry;
+      wallX = side === 0 ? pl.y + d * ry : pl.x + d * rx; wallX -= Math.floor(wallX);
+      const door = doors[mx + ',' + my];
+      if (door && wallX < door.open) continue;   // the door slides aside
+      if (door) wallX -= door.open;
+      hit = 1; dist = Math.max(.05, d);
+    }
+    zbuf[x] = dist;
+    const lh = Math.floor(VH / dist), top = Math.max(0, horizon - (lh >> 1)), bot = Math.min(VH, horizon + (lh >> 1));
+    const t = T[c] || T['#'], tx = Math.min(15, Math.floor(wallX * 16)), f = Math.max(.05, Math.min(1, 1.08 - dist / 7)) * (side ? .75 : 1);
+    for (let y = top; y < bot; y++) { const ty = Math.min(15, Math.floor((y - horizon + lh / 2) / lh * 16)); buf[y * W + x] = shadeC(t[ty * 16 + tx], f); }
+  }
+  // exit pads glow on the floor (drawn as a floor sprite)
+  const list = [...sprites, ...foes.map(f => ({ ...f, k: f.dead ? 'boom' : f.k, foe: f })), ...shots.map(s => ({ ...s, k: 'bolt' }))];
+  for (const s of list) s.d = (s.x - pl.x) ** 2 + (s.y - pl.y) ** 2;
+  list.sort((a, b) => b.d - a.d);
+  const inv = 1 / (px * dy - dx * py);
+  for (const s of list) {
+    if (s.foe && s.foe.dead && s.foe.dead > .4) continue;
+    const sx = s.x - pl.x, sy = s.y - pl.y, tX = inv * (dy * sx - dx * sy), tY = inv * (-py * sx + px * sy);
+    if (tY <= .1) continue;
+    const scrX = Math.floor(W / 2 * (1 + tX / tY)), size = Math.floor(VH / tY), lift = Math.floor((s.z || 0) * VH / tY * -1 + (s.k === 'bolt' ? -size * .05 : 0));
+    const x0 = scrX - (size >> 1), y0 = horizon - (size >> 1) + lift, t = SPR[s.k], f = Math.max(.12, Math.min(1, 1.12 - tY / 7.5));
+    const hitTint = s.foe && s.foe.hit > 0;
+    for (let x = Math.max(0, x0); x < Math.min(W, x0 + size); x++) {
+      if (tY >= zbuf[x]) continue;
+      const tx = Math.floor((x - x0) / size * 16);
+      for (let y = Math.max(0, y0); y < Math.min(VH, y0 + size); y++) {
+        const p = t[Math.floor((y - y0) / size * 16) * 16 + tx]; if (!p) continue;
+        buf[y * W + x] = hitTint ? 0xffffffff : (s.k === 'bolt' || s.k === 'boom') ? p : shadeC(p, f);
+      }
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  // weapon
+  const w = WEAP[pl.w], gx = W / 2 + Math.round(Math.cos(bob * .5) * 3), gy = VH - 22 + Math.round(Math.abs(Math.sin(bob)) * 3) + (pl.cd > WEAP[pl.w].rate * .6 ? 3 : 0);
+  if (flash > 0) { ctx.fillStyle = 'rgba(255,240,200,.12)'; ctx.fillRect(0, 0, W, VH); }
+  gun(gx, gy);
+  // crosshair
+  ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.fillRect(W / 2, VH / 2 - 3, 1, 2); ctx.fillRect(W / 2, VH / 2 + 2, 1, 2); ctx.fillRect(W / 2 - 3, VH / 2, 2, 1); ctx.fillRect(W / 2 + 2, VH / 2, 2, 1);
+  if (hurt > 0) { ctx.fillStyle = `rgba(216,40,20,${Math.min(.45, hurt)})`; ctx.fillRect(0, 0, W, VH); }
+  hud();
+  if (showMap) minimap();
+}
+function gun(gx, gy) {
+  const R = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(gx + x, gy + y, w, h); };
+  // a gloved hand under every weapon
+  R(-9, 14, 18, 10, '#1d1c1a'); R(-8, 15, 16, 9, '#3a3d44'); R(-8, 15, 16, 1, '#5b5f66');
+  if (pl.w === 0) { // flare pistol: stubby orange barrel with a fat bore
+    R(-5, -2, 10, 17, '#1d1c1a'); R(-4, -1, 8, 16, '#e8501e'); R(-4, -1, 2, 16, '#ff8a5a'); R(-3, -2, 6, 3, '#1d1c1a'); R(-2, -2, 4, 2, '#090b10'); R(-4, 8, 8, 1, '#9e2800');
+  } else if (pl.w === 1) { // scatter gun: twin barrels, wood fore-end
+    R(-7, -4, 14, 19, '#1d1c1a'); R(-6, -3, 5, 12, '#7c818a'); R(1, -3, 5, 12, '#7c818a'); R(-6, -3, 1, 12, '#a8aeb8'); R(1, -3, 1, 12, '#a8aeb8');
+    R(-5, -4, 3, 2, '#090b10'); R(2, -4, 3, 2, '#090b10'); R(-6, 9, 12, 6, '#7a4a28'); R(-6, 9, 12, 1, '#9a6a3e');
+  } else { // rivet cannon: boxy, orange stripe, three rivet tubes
+    R(-8, -3, 16, 18, '#1d1c1a'); R(-7, -2, 14, 17, '#5b5f66'); R(-7, -2, 14, 1, '#7c818a'); R(-7, 6, 14, 2, '#ff6a3a');
+    for (let i = 0; i < 3; i++) { R(-5 + i * 4, -4, 2, 3, '#090b10'); R(-5 + i * 4, -1, 2, 6, '#3a3d44'); }
+  }
+  if (flash > 0) { R(-5, -10, 10, 7, 'rgba(255,200,110,.95)'); R(-3, -13, 6, 4, 'rgba(255,240,190,.9)'); }
+}
+function hud() {
+  ctx.fillStyle = '#16181d'; ctx.fillRect(0, VH, W, H - VH); ctx.fillStyle = '#e8501e'; ctx.fillRect(0, VH, W, 1);
+  text3(ctx, 'HP', 3, VH + 4, '#7d889b'); text3(ctx, Math.max(0, Math.ceil(pl.hp)), 14, VH + 4, pl.hp < 30 ? '#d8431a' : '#62b444');
+  const w = WEAP[pl.w], am = w.ammo ? pl[w.ammo] : '--';
+  text3(ctx, w.n, 32, VH + 4, '#e9eef6'); text3(ctx, am, 32, VH + 12, w.ammo && pl[w.ammo] === 0 ? '#d8431a' : '#f2c14e');
+  if (pl.keys.r) { ctx.fillStyle = '#d8431a'; ctx.fillRect(116, VH + 5, 6, 4); }
+  if (pl.keys.b) { ctx.fillStyle = '#2a6fd2'; ctx.fillRect(124, VH + 5, 6, 4); }
+  text3(ctx, 'L' + (lvl + 1), W - 3 - w3('L' + (lvl + 1)), VH + 4, '#7d889b'); text3(ctx, 'K' + kills, W - 3 - w3('K' + kills), VH + 12, '#7d889b');
+  ctx.font = FONT; ctx.textBaseline = 'top'; ctx.textAlign = 'center';
+  if (msg) { ctx.fillStyle = 'rgba(9,11,16,.7)'; ctx.fillRect(0, 20, W, 12); ctx.fillStyle = '#fff27a'; ctx.fillText(msg.s, W / 2, 22); }
+  ctx.textAlign = 'left';
+}
+function minimap() {
+  const s = 4, ox = (W - map[0].length * s) >> 1, oy = 8;
+  ctx.fillStyle = 'rgba(9,11,16,.85)'; ctx.fillRect(ox - 3, oy - 3, map[0].length * s + 6, map.length * s + 6);
+  map.forEach((r, y) => r.forEach((c, x) => { if (c === '.') return; ctx.fillStyle = c === 'E' ? '#62b444' : c === 'R' ? '#d8431a' : c === 'B' ? '#2a6fd2' : c === 'D' ? '#f2c14e' : '#5b5f66'; ctx.fillRect(ox + x * s, oy + y * s, s, s); }));
+  for (const f of foes) if (!f.dead) { ctx.fillStyle = '#ff3a6a'; ctx.fillRect(ox + f.x * s - 1, oy + f.y * s - 1, 2, 2); }
+  ctx.fillStyle = '#fff'; ctx.fillRect(ox + pl.x * s - 1, oy + pl.y * s - 1, 3, 3);
+  ctx.fillStyle = '#ff6a3a'; ctx.fillRect(ox + (pl.x + Math.cos(pl.a)) * s, oy + (pl.y + Math.sin(pl.a)) * s, 1, 1);
+}
+
+// ---------- game logic ----------
+const los = (ax, ay, bx, by) => { const d = Math.hypot(bx - ax, by - ay), n = Math.ceil(d * 4); for (let i = 1; i < n; i++) { const t = i / n; if (solid(ax + (bx - ax) * t, ay + (by - ay) * t)) return false; } return true; };
+function shoot() {
+  const w = WEAP[pl.w];
+  if (w.ammo && pl[w.ammo] <= 0) { Snd.tone(120, .05, 'square', .1); pl.cd = .3; return; }
+  if (w.ammo) pl[w.ammo]--;
+  pl.cd = w.rate; flash = .07;
+  Snd.tone(pl.w === 1 ? 90 : pl.w === 2 ? 320 : 180, pl.w === 1 ? .18 : .06, pl.w === 2 ? 'square' : 'sawtooth', .22, .4);
+  for (let p = 0; p < w.pellets; p++) {
+    const a = pl.a + (Math.random() - .5) * 2 * w.spread;
+    // the first live foe near the line of fire, before any wall
+    let best = null, bd = 99;
+    for (const f of foes) {
+      if (f.dead) continue; const fx = f.x - pl.x, fy = f.y - pl.y, along = fx * Math.cos(a) + fy * Math.sin(a); if (along <= 0) continue;
+      const off = Math.abs(-fx * Math.sin(a) + fy * Math.cos(a)); if (off > (f.k === 'heavy' ? .45 : .32)) continue;
+      if (along < bd && los(pl.x, pl.y, f.x, f.y)) { bd = along; best = f; }
+    }
+    if (best) { best.hp -= w.dmg * (bd < 2 && pl.w === 1 ? 1.6 : 1); best.hit = .08; best.alert = true; if (best.hp <= 0 && !best.dead) { best.dead = .001; kills++; Snd.tone(70, .3, 'sawtooth', .25, .4); if (Math.random() < .35) sprites.push({ x: best.x, y: best.y, k: Math.random() < .5 ? 'ammo' : 'health' }); } }
+  }
+}
+function update(dt) {
+  time += dt; if (msg && (msg.t -= dt) <= 0) msg = null; if (hurt > 0) hurt -= dt; if (flash > 0) flash -= dt;
+  // move
+  const sp = (run ? 4 : 2.5) * dt, f = -stick.y, s = stick.x, ca = Math.cos(pl.a), sa = Math.sin(pl.a);
+  const mx = (ca * f - sa * s) * sp, my = (sa * f + ca * s) * sp, r = .22;
+  if (!solid(pl.x + mx + Math.sign(mx) * r, pl.y)) pl.x += mx;
+  if (!solid(pl.x, pl.y + my + Math.sign(my) * r)) pl.y += my;
+  if (Math.abs(f) + Math.abs(s) > .1) bob += dt * (run ? 13 : 9);
+  pl.a += turnKeys * 2.4 * dt;
+  // doors: open when you walk up to one (and have its key)
+  for (const k in doors) {
+    const [x, y] = k.split(',').map(Number), d = doors[k], near = Math.hypot(x + .5 - pl.x, y + .5 - pl.y) < 1.6;
+    const c = map[y][x], need = c === 'R' ? 'r' : c === 'B' ? 'b' : null;
+    if (near && need && !pl.keys[need] && d.open === 0 && !d.told) { msg = { t: 1.5, s: (need === 'r' ? 'RED' : 'BLUE') + ' KEYCARD NEEDED' }; d.told = true; Snd.tone(150, .15, 'square', .12); }
+    if (!near) d.told = false;
+    const foeNear = foes.some(f => !f.dead && Math.hypot(x + .5 - f.x, y + .5 - f.y) < 1.2);
+    const want = (near && (!need || pl.keys[need])) || (!need && foeNear) || (d.open > 0 && (Math.floor(pl.x) === x && Math.floor(pl.y) === y));
+    if (want && d.open === 0) Snd.tone(220, .3, 'triangle', .08, 1.6);
+    d.open = Math.max(0, Math.min(1, d.open + (want ? 1.8 : -1.2) * dt));
+  }
+  // pickups
+  for (const it of sprites) {
+    if (Math.hypot(it.x - pl.x, it.y - pl.y) > .55) continue;
+    if (it.k === 'health') { if (pl.hp >= 100) continue; pl.hp = Math.min(100, pl.hp + 25); msg = { t: 1, s: 'MED KIT' }; }
+    if (it.k === 'ammo') { pl.shells += 8; pl.rivets += 30; msg = { t: 1, s: 'AMMO' }; }
+    if (it.k === 'keyR') { pl.keys.r = true; msg = { t: 1.5, s: 'RED KEYCARD' }; }
+    if (it.k === 'keyB') { pl.keys.b = true; msg = { t: 1.5, s: 'BLUE KEYCARD' }; }
+    if (it.k === 'scatter') { pl.have[1] = true; pl.shells += 12; pl.w = 1; msg = { t: 1.6, s: 'SCATTER GUN' }; }
+    if (it.k === 'cannon') { pl.have[2] = true; pl.rivets += 80; pl.w = 2; msg = { t: 1.6, s: 'RIVET CANNON' }; }
+    it.gone = true; Snd.tune([660, 990], .05, 'square', .14);
+  }
+  sprites = sprites.filter(s => !s.gone);
+  // fire
+  pl.cd -= dt; if (fireHeld && pl.cd <= 0) shoot();
+  // foes
+  for (const f of foes) {
+    if (f.dead) { f.dead += dt; continue; }
+    if (f.hit > 0) f.hit -= dt;
+    const d = Math.hypot(pl.x - f.x, pl.y - f.y), see = d < 9 && los(f.x, f.y, pl.x, pl.y);
+    if (see) f.alert = true;
+    f.z = f.k === 'sentry' ? 0 : .1 + Math.sin(time * 3 + f.x) * .05;
+    if (f.alert && f.k !== 'sentry' && d > 1.6) {
+      const v = (f.k === 'heavy' ? .9 : 1.5) * dt, ax = (pl.x - f.x) / d * v, ay = (pl.y - f.y) / d * v;
+      if (!solid(f.x + ax * 3, f.y)) f.x += ax; if (!solid(f.x, f.y + ay * 3)) f.y += ay;
+    }
+    f.cd -= dt;
+    if (see && f.cd <= 0) {
+      const sp = f.k === 'heavy' ? 3.4 : f.k === 'sentry' ? 4.2 : 3;
+      const n = f.k === 'heavy' ? 3 : 1;
+      for (let i = 0; i < n; i++) { const a = Math.atan2(pl.y - f.y, pl.x - f.x) + (i - (n - 1) / 2) * .15; shots.push({ x: f.x, y: f.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg: f.k === 'heavy' ? 9 : 7, z: 0 }); }
+      f.cd = f.k === 'sentry' ? 1.1 : f.k === 'heavy' ? 1.8 : 1.6 + Math.random();
+      Snd.tone(600, .06, 'square', .05, .5);
+    }
+  }
+  foes = foes.filter(f => !f.dead || f.dead < 1);
+  for (const s of shots) {
+    s.x += s.vx * dt; s.y += s.vy * dt;
+    if (solid(s.x, s.y)) s.gone = true;
+    else if (Math.hypot(s.x - pl.x, s.y - pl.y) < .3) { s.gone = true; pl.hp -= s.dmg; hurt = .35; Snd.tone(110, .12, 'square', .2, .6); }
+  }
+  shots = shots.filter(s => !s.gone);
+  if (pl.hp <= 0) { state = 'dead'; Snd.tune([330, 262, 196, 131], .14, 'triangle', .3); }
+  if (cell(pl.x, pl.y) === 'E') {
+    if (lvl + 1 >= LEVELS.length) { state = 'won'; const t = Math.round(time); const b = store.get('sweep.best', null); if (b == null || t < b) store.set('sweep.best', t); Snd.tune([523, 659, 784, 1046], .09); }
+    else { lvl++; Snd.tune([523, 784, 1046], .07); load(lvl); }
+  }
+}
+
+// ---------- input ----------
+const stick = { x: 0, y: 0 }; let turnKeys = 0;
+const pad = PA.deck({ fire: 'FIRE', boost: 'RUN', aux: 'WEAPON', shoulder: 'MAP' }, {
+  onStick(x, y) { stick.x = Math.abs(x) < .15 ? 0 : x; stick.y = Math.abs(y) < .15 ? 0 : y; },
+  onDir() {},
+  onFire() { if (state === 'title' || state === 'dead' || state === 'won') return start(); fireHeld = true; },
+  onFireUp() { fireHeld = false; },
+  onBoost() { run = true; }, onBoostUp() { run = false; },
+  onAux() { if (state !== 'play') return; for (let i = 1; i <= 3; i++) { const n = (pl.w + i) % 3; if (pl.have[n]) { pl.w = n; break; } } msg = { t: .8, s: WEAP[pl.w].n }; Snd.tone(500, .05, 'square', .1); },
+  onShoulder() { showMap = !showMap; },
+});
+function start() { pl = null; lvl = 0; kills = 0; time = 0; load(0); Snd.tune([262, 330, 392, 523], .07); }
+// drag on the picture to turn (and look); a finger that barely moves does nothing
+let drag = null;
+cv.addEventListener('pointerdown', e => { e.preventDefault(); Snd.init(); drag = { id: e.pointerId, x: e.clientX }; try { cv.setPointerCapture(e.pointerId); } catch (er) {} });
+cv.addEventListener('pointermove', e => { if (!drag || e.pointerId !== drag.id || !pl) return; const r = cv.getBoundingClientRect(); pl.a += (e.clientX - drag.x) / r.width * 2.6; drag.x = e.clientX; });
+const endDrag = e => { if (drag && e.pointerId === drag.id) drag = null; };
+cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', endDrag);
+addEventListener('keydown', e => { const k = e.key.toLowerCase(); if (k === 'q' || k === ',') turnKeys = -1; if (k === 'e' || k === '.') turnKeys = 1; });
+addEventListener('keyup', e => { const k = e.key.toLowerCase(); if ((k === 'q' || k === ',') && turnKeys < 0) turnKeys = 0; if ((k === 'e' || k === '.') && turnKeys > 0) turnKeys = 0; });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { fireHeld = false; run = false; stick.x = stick.y = 0; } });
+
+function card(a, b, c) {
+  ctx.fillStyle = 'rgba(9,11,16,.86)'; ctx.fillRect(0, 44, W, 48); ctx.fillStyle = '#e8501e'; ctx.fillRect(0, 44, W, 1); ctx.fillRect(0, 91, W, 1);
+  ctx.font = FONT; ctx.textBaseline = 'top'; ctx.textAlign = 'center';
+  ctx.fillStyle = '#e9eef6'; ctx.fillText(a, W / 2, 50); ctx.fillStyle = '#ff6a3a'; ctx.fillText(b, W / 2, 63); ctx.fillStyle = '#7d889b'; ctx.fillText(c, W / 2, 77); ctx.textAlign = 'left';
+}
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  if (state === 'play') { update(dt); render(); }
+  else if (state === 'title') { if (!pl) { load(0); state = 'title'; } pl.a += dt * .3; render(); card('HANGAR SWEEP', 'CLEAR THE DRONES', PA.TOUCH ? 'PRESS FIRE' : 'PRESS SPACE'); }
+  else if (state === 'dead') { render(); card('DOWN', 'LEVEL ' + (lvl + 1) + ' · ' + kills + ' DRONES', PA.TOUCH ? 'FIRE: START OVER' : 'SPACE: START OVER'); }
+  else if (state === 'won') { render(); const b = store.get('sweep.best', 0); card('ALL CLEAR', Math.floor(time / 60) + ':' + String(Math.round(time % 60)).padStart(2, '0') + ' · ' + kills + ' DRONES', PA.TOUCH ? 'FIRE: AGAIN' : 'SPACE: AGAIN'); }
+  requestAnimationFrame(loop);
+}
+(document.fonts ? document.fonts.load(FONT) : Promise.resolve()).catch(() => {}).then(() => requestAnimationFrame(loop));
+window.__sweep = { get pl() { return pl; }, get foes() { return foes; }, get state() { return state; }, get doors() { return doors; }, start, load(i) { lvl = i; load(i); } };
+})();
+</script>
+</body>
+</html>
