@@ -245,6 +245,7 @@ label.chk{display:flex;gap:8px;align-items:center;font-size:14px;cursor:pointer}
 .dst-duty{background:var(--surface);border-radius:14px;padding:10px 12px;margin:10px 0;box-shadow:var(--shadow)}
 .dst-dh{display:flex;flex-direction:column;gap:2px;margin-bottom:4px}.dst-dh span{font-size:13px;color:var(--muted)}.dst-dh em{font-style:normal;font-variant-numeric:tabular-nums}
 .dst-hit{color:#ff6a3a;font-weight:700}
+.dst-run{margin:16px 2px 0;font:700 12px/1.2 ui-monospace,"SF Mono",Menlo,monospace;letter-spacing:.06em;color:#b79bff;text-transform:uppercase}.dst-run.over{color:#ff6a3a}
 .dst-flt{display:flex;justify-content:space-between;align-items:center;padding:9px 2px;border-top:1px solid var(--line,rgba(127,127,127,.18));cursor:pointer}
 .dst-flt small{display:block;color:var(--muted);font-size:12px}.dst-t{font-variant-numeric:tabular-nums;color:var(--muted)}.dst-t i{font-style:normal;margin-left:8px}
 .item.dst-lit{animation:dstlit 1.8s ease-out .3s both}@keyframes dstlit{0%,30%{box-shadow:0 0 0 3px #ff6a3a}100%{box-shadow:0 0 0 3px transparent}}
@@ -307,16 +308,16 @@ footer{font-size:11.5px;color:var(--muted);display:flex;justify-content:space-be
 <script>/* intro on a fresh open: cover the page until it starts, so the app does not flash first; give up after 3 s if it cannot load */
 try{ if(localStorage.getItem("crewpaylog.lab.intro")!=="off" && !/[?&]nointro/.test(location.search)){ document.documentElement.classList.add("pti-wait"); setTimeout(()=>document.documentElement.classList.remove("pti-wait"),3000) } }catch(e){}</script>
 <style>html.pti-wait::after{content:"";position:fixed;inset:0;z-index:2147482000;background:#f5f2ea}@media (prefers-color-scheme:dark){html.pti-wait::after{background:#10141b}}</style>
-<link rel="stylesheet" href="lab.css?b=143">
-<script src="intro.js?b=143" defer></script>
+<link rel="stylesheet" href="lab.css?b=144">
+<script src="intro.js?b=144" defer></script>
 <script src="vendor/gsap/gsap.min.js" defer></script>
 <script src="vendor/gsap/MotionPathPlugin.min.js" defer></script>
 <script src="vendor/gsap/DrawSVGPlugin.min.js" defer></script>
 <script src="vendor/lenis/lenis.min.js" defer></script>
-<script src="mapdata.js?b=143"></script>
-<script src="motion.js?b=143" defer></script>
-<script src="lab.js?b=143"></script>
-<script type="module" src="field.js?b=143"></script>
+<script src="mapdata.js?b=144"></script>
+<script src="motion.js?b=144" defer></script>
+<script src="lab.js?b=144"></script>
+<script type="module" src="field.js?b=144"></script>
 </head>
 <body>
 <div class="wrap">
@@ -981,7 +982,7 @@ function viewChange(fn, dir){
 // get the 3D globe ready in the background once the app is idle, so tapping the map opens it at once
 let globeWarm=false;
 function warmGlobe(){ if(globeWarm || !document.querySelector(".mapbox")) return; globeWarm=true;
-  const go=()=>import("./world3d.js?b=143").then(m=>m.prewarm&&m.prewarm(matchMedia("(prefers-color-scheme: dark)").matches)).catch(()=>{ globeWarm=false });
+  const go=()=>import("./world3d.js?b=144").then(m=>m.prewarm&&m.prewarm(matchMedia("(prefers-color-scheme: dark)").matches)).catch(()=>{ globeWarm=false });
   (window.requestIdleCallback||((f)=>setTimeout(f,1200)))(go,{timeout:4000}) }
 
 /* ---------- Weather where you land, on the take-home card ----------
@@ -1127,15 +1128,15 @@ const SKY=(()=>{
    the reported direction, the cloud layers settle at their heights, and the TAF's change groups wipe across its
    validity, with a gold mark at your landing time. Informational only: not a substitute for the official briefing. */
 // build 91: keep the OSINT feeds fresh for offline use (quiet; only when online, a few seconds after start)
-setTimeout(()=>{ if(navigator.onLine!==false) import("./osint.js?b=143").then(m=>m.refreshSmall()).catch(()=>{}) }, 6000);
+setTimeout(()=>{ if(navigator.onLine!==false) import("./osint.js?b=144").then(m=>m.refreshSmall()).catch(()=>{}) }, 6000);
 // build 93: the Telegram briefs show weather for my next airports; only their ICAO codes go to my relay (no times, flights or roster)
-async function osintStations(){ try{ if(navigator.onLine===false) return; if(!window.PTICAO) await loadScript("tzdata.js?b=143");
+async function osintStations(){ try{ if(navigator.onLine===false) return; if(!window.PTICAO) await loadScript("tzdata.js?b=144");
   const ids=[...new Set(wxStations().map(l=>icaoOf(l.stn)).filter(Boolean))].slice(0,8), key=ids.join(",");
   if(key===localStorage.getItem(LS_KEY+".osst") && Date.now()-(+localStorage.getItem(LS_KEY+".osstT")||0)<6*HR) return;
   const r=await fetch("https://pt-osint.sahilgp6.workers.dev/stations",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({icao:ids})});
   if(r.ok){ localStorage.setItem(LS_KEY+".osst",key); localStorage.setItem(LS_KEY+".osstT",String(Date.now())) } }catch(e){} }
 setTimeout(osintStations, 9000); addEventListener("online",()=>setTimeout(osintStations,3000));
-addEventListener("online",()=>import("./osint.js?b=143").then(m=>m.refreshSmall()).catch(()=>{}));
+addEventListener("online",()=>import("./osint.js?b=144").then(m=>m.refreshSmall()).catch(()=>{}));
 const WXRELAY_DEFAULT="https://pt-wx.sahilgp6.workers.dev";   // your Cloudflare relay (answers only sahilgp6.github.io)
 const wxRelay=()=>{ try{ return localStorage.getItem(LS_KEY+".wxrelay")||WXRELAY_DEFAULT }catch(e){ return WXRELAY_DEFAULT } };
 let MT={at:0, data:{}, busy:false, err:""};
@@ -1146,7 +1147,7 @@ function wxStations(){
   return [...seen.values()];
 }
 async function metarFetch(force){
-  if(!window.PTICAO) await loadScript("tzdata.js?b=143");
+  if(!window.PTICAO) await loadScript("tzdata.js?b=144");
   const relay=wxRelay(), legs=wxStations(), ids=legs.map(l=>icaoOf(l.stn)).filter(Boolean);
   if(!relay){ MT.err="relay"; return }
   if(!ids.length || MT.busy || !navigator.onLine) return;
@@ -1242,7 +1243,7 @@ function wxSheetPaint(animate){
   if(body.dataset.h===html) return; body.dataset.h=html; body.innerHTML=html; if(animate!==false) wxSheetMotion(body);
 }
 async function openWx(){
-  if(!window.PTICAO){ try{ await loadScript("tzdata.js?b=143") }catch(e){} }   // airport codes first, so no card says "no ICAO code"
+  if(!window.PTICAO){ try{ await loadScript("tzdata.js?b=144") }catch(e){} }   // airport codes first, so no card says "no ICAO code"
   $("#sheetBody").dataset.h=""; openSheet({kind:"wx"}); metarFetch(false);
 }
 
@@ -1419,7 +1420,7 @@ function rosterPdfEvents(grid, mode){
   return {evs:kept, skipped:skipped.filter(inMonth)};
 }
 window.__sky={peek:()=>SKY.peek(), legs:()=>wxLegs()};
-window.__rpdf={parse:async (buf,mode)=>{ await loadScript("tzdata.js?b=143"); const g=parseRosterGrid(await pdfGrid(buf)); return {mode:mode||pdfMode(g), ...rosterPdfEvents(g, mode||pdfMode(g)||"utc")} }, grid:async buf=>parseRosterGrid(await pdfGrid(buf))};
+window.__rpdf={parse:async (buf,mode)=>{ await loadScript("tzdata.js?b=144"); const g=parseRosterGrid(await pdfGrid(buf)); return {mode:mode||pdfMode(g), ...rosterPdfEvents(g, mode||pdfMode(g)||"utc")} }, grid:async buf=>parseRosterGrid(await pdfGrid(buf))};
 function rpdfRun(){ const {evs, skipped}=rosterPdfEvents(rpdf.grid, rpdf.mode||"utc"); rpdf.evs=evs; rpdf.skipped=skipped }
 async function readRosterPdf(file){
   rpdfBusy="Reading "+file.name+"…"; rpdf=null; render();
@@ -1427,7 +1428,7 @@ async function readRosterPdf(file){
     const grid=parseRosterGrid(await pdfGrid(await file.arrayBuffer()));
     rpdfBusy="";
     if(grid.year==null || !grid.days.length){ showBanner("That PDF does not look like a crew app monthly roster. Nothing was saved."); render(); return }
-    if(!window.PTTZ) await loadScript("tzdata.js?b=143");
+    if(!window.PTTZ) await loadScript("tzdata.js?b=144");
     rpdf={name:file.name, label:ymLabel(grid.year+"-"+String(grid.month+1).padStart(2,"0")), grid, mode:pdfMode(grid)};
     rpdfRun();
   }catch(e){ rpdfBusy=""; showBanner(e&&e.message==="load"?"The PDF reader could not be fetched. Connect to the internet once and try again.":"Could not read that PDF. Nothing was saved.") }
@@ -2284,26 +2285,29 @@ function dutyStats(all, ym){
   const nd=new Map(); for(const d of all.duties){ const x=X(d); if(!x||!x.night||x.fdpEnd==null) continue;
     const d0=Math.floor((x.report+IST_OFF)/DAY), d1=Math.floor((x.fdpEnd+IST_OFF)/DAY);
     for(let k=d0; k<=d1; k++){ const st=k*DAY-IST_OFF; if(Math.min(x.fdpEnd,st+6*HR)>Math.max(x.report,st)) nd.set(k,(nd.get(k)||[]).concat(d)) } }
-  let best=0, bestEnd=null; for(const k of [...nd.keys()].sort((p,q)=>p-q)){ let n=0; while(nd.has(k-n)) n++; if(istDate(k*DAY-IST_OFF+HR).slice(0,7)===ym && n>best){ best=n; bestEnd=k } }
-  const run=[]; if(best) for(let k=bestEnd-best+1;k<=bestEnd;k++) for(const d of nd.get(k)) if(!run.includes(d)) run.push(d);
-  return {D, X, long, wocl, best, run, nightsN:D.filter(d=>X(d).night).length};
+  // runs of 2 or more back-to-back nights (the limit is 2 in a row), each counted once, in the month it ends
+  const runs=[]; let r=null; for(const k of [...nd.keys()].sort((p,q)=>p-q)){ if(r && k===r.end+1){ r.end=k } else { r={start:k, end:k}; runs.push(r) } }
+  const pairs=runs.filter(x=>x.end>x.start && istDate(x.end*DAY-IST_OFF+HR).slice(0,7)===ym).map(x=>{ const ds=[];
+    for(let k=x.start;k<=x.end;k++) for(const d of nd.get(k)) if(!ds.includes(d)) ds.push(d); return {...x, n:x.end-x.start+1, ds} });
+  return {D, X, long, wocl, pairs, nightsN:D.filter(d=>X(d).night).length};
 }
-const DST={n:"Nights in a row", l:"10 h+ duties", w:"WOCL duties"};
+const DST={n:"2 nights in a row", l:"10 h+ duties", w:"WOCL duties"};
 function dutyStatsBlock(all, ym){
   const st=dutyStats(all, ym); if(!st.D.length) return "";
   const p2=v=>String(v).padStart(2,"0"), tile=(k,cls,lbl,v,sub)=>`<div class="hn-oled dst ${cls}${v?" press":""}"${v?` role="button" tabindex="0" data-dstat="${k}" data-dsym="${ym}" aria-label="${DST[k]}: ${v}. Show the duties."`:""}><span>${lbl}</span><b>${p2(v)}</b><i>${sub}</i></div>`;
-  return `<div class="dst-grid">${tile("n","n","NIGHTS IN ROW",st.best,`${st.nightsN} night${st.nightsN===1?"":"s"}`)}${tile("l","l","10 H+ DUTIES",st.long.length,`of ${st.D.length}`)}${tile("w","w","WOCL DUTIES",st.wocl.length,"02:00–06:00")}</div>`;
+  return `<div class="dst-grid">${tile("n","n","2 NIGHTS",st.pairs.length,"in a row")}${tile("l","l","10 H+ DUTIES",st.long.length,`of ${st.D.length}`)}${tile("w","w","WOCL DUTIES",st.wocl.length,"02:00–06:00")}</div>`;
 }
 function dstatSheet(x){
-  const all=fdtlCache||fdtlAll(), st=dutyStats(all, x.ym), X=st.X, list=x.k==="n"?st.run:x.k==="l"?st.long:st.wocl;
+  const all=fdtlCache||fdtlAll(), st=dutyStats(all, x.ym), X=st.X, list=x.k==="n"?st.pairs.flatMap(p=>p.ds.map((d,i)=>({d, run:i?null:p}))):(x.k==="l"?st.long:st.wocl).map(d=>({d}));
   const dl=ms=>{ const t=new Date(ms+IST_OFF); return t.toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short",timeZone:"UTC"}) };
   const tm=ms=>{ const t=new Date(ms+IST_OFF); return String(t.getUTCHours()).padStart(2,"0")+":"+String(t.getUTCMinutes()).padStart(2,"0") };
   const inW=ms=>{ const m=istMin(ms); return m>=120&&m<360 };
   const flag=(ms)=>x.k==="w"&&inW(ms)?' class="dst-hit"':"";
-  const rows=list.map(d=>{ const v=X(d), secs=(d.secs||[]).filter(s=>s.uid);
-    return `<div class="dst-duty"><div class="dst-dh"><b>${esc(dl(v.report))}</b><span>report <em${flag(v.report)}>${tm(v.report)}</em> · off <em${flag(v.signout)}>${tm(v.signout)}</em> · <em${x.k==="l"?' class="dst-hit"':""}>${hm(v.duty)}</em> duty</span></div>
+  const rows=list.map(({d,run:rn})=>{ const v=X(d), secs=(d.secs||[]).filter(s=>s.uid);
+    const rh=rn?`<p class="dst-run${rn.n>2?" over":""}">${rn.n} nights in a row · ${dl(X(rn.ds[0]).report).replace(/^\w+ /,"")} to ${dl(X(rn.ds[rn.ds.length-1]).report).replace(/^\w+ /,"")}${rn.n>2?" · more than 2":""}</p>`:"";
+    return `${rh}<div class="dst-duty"><div class="dst-dh"><b>${esc(dl(v.report))}</b><span>report <em${flag(v.report)}>${tm(v.report)}</em> · off <em${flag(v.signout)}>${tm(v.signout)}</em> · <em${x.k==="l"?' class="dst-hit"':""}>${hm(v.duty)}</em> duty</span></div>
       ${secs.length?secs.map(s=>`<div role="button" tabindex="0" class="dst-flt press" data-dsgo="${esc(s.uid)}"><span><b>${esc(s.from||"?")} → ${esc(s.to||"?")}</b><small>${esc(s.flt||"")}${s.kind==="dh"?" · deadhead":""}</small></span><span class="dst-t">${tm(s.start)}<i>›</i></span></div>`).join(""):`<p class="note">No flights on this duty.</p>`}</div>` }).join("");
-  const sub=x.k==="n"?`${st.best} night${st.best===1?"":"s"} in a row`:x.k==="l"?"Report to sign-out of 10 h or more":"Report or sign-out between 02:00 and 06:00";
+  const sub=x.k==="n"?`Night duties (touching 00:00–06:00) on back-to-back nights; ${st.nightsN} night dut${st.nightsN===1?"y":"ies"} this month`:x.k==="l"?"Report to sign-out of 10 h or more":"Report or sign-out between 02:00 and 06:00";
   return `<div class="sh-head"><div><h2 id="sheetTitle">${DST[x.k]} · ${esc(ymLabel(x.ym).split(" ")[0])}</h2><p class="sub">${sub}. Times IST; tap a flight to see it in Flights.</p></div></div>${rows||'<p class="note">None this month.</p>'}`;
 }
 // a flight in that sheet: close it and show the flight's row in Flights, lit up for a moment
@@ -2806,7 +2810,7 @@ function mapCtx(view, month){ return {apx:APX||new Map(), base:(profile.base||"B
   pdfLib:async()=>{ if(!window.pdfjsLib) await loadScript("../pdfjs/pdf.min.js"); const lib=window.pdfjsLib; lib.GlobalWorkerOptions.workerSrc="../pdfjs/pdf.worker.min.js"; return lib }} }
 function openBrief(){
   if(briefOpen) return; briefOpen=true; apMap();
-  import("./brief.js?b=143").then(m=>m.openBriefMap(mapCtx("brief", monthMapData())))
+  import("./brief.js?b=144").then(m=>m.openBriefMap(mapCtx("brief", monthMapData())))
     .catch(e=>{ briefOpen=false; showBanner("The map could not open: "+(e&&e.message||e)) });
 }
 function openWorld(){
@@ -2815,7 +2819,7 @@ function openWorld(){
   if(briefOpen) return; briefOpen=true;
   const kk=calc(cur), flown=new Set(d.sectors.filter(x=>x.date).map(x=>+x.date.slice(8,10)));
   const ld=globeLoader({label:ymLabel(cur), ym:cur, routes:seen.size, apts:stns.size, mins:kk.totMin||0, flown});
-  import("./brief.js?b=143").then(m=>ld.quiet.then(()=>ld.cancelled?null:m.openBriefMap(mapCtx("month", monthMapData()))))
+  import("./brief.js?b=144").then(m=>ld.quiet.then(()=>ld.cancelled?null:m.openBriefMap(mapCtx("month", monthMapData()))))
     .then(g=>{ if(!g) briefOpen=false; ld.done() })
     .catch(()=>{ briefOpen=false; ld.done(); openGlobeOld() });
 }
@@ -2831,7 +2835,7 @@ function openGlobeOld(){   // the build 64 globe, used only if the map cannot st
     stations:[...stns.keys()].map(k=>({code:k, ...APX.get(k), home:k===base, abroad:!IN_AIRPORTS.has(k)})),
     bubble:bubbleHTML, onClose:()=>{ globe=null } };
   const kk=calc(cur), flown=new Set(d.sectors.filter(x=>x.date).map(x=>+x.date.slice(8,10)));
-  import("./world3d.js?b=143").then(m=>m.openGlobe(data)).then(g=>{ if(!g) return; globe=g; window.__globe=g; armHaptics(g.wrap) }).catch(()=>openWorld2D());
+  import("./world3d.js?b=144").then(m=>m.openGlobe(data)).then(g=>{ if(!g) return; globe=g; window.__globe=g; armHaptics(g.wrap) }).catch(()=>openWorld2D());
 }
 /* Loading screen for the globe: an eight-second motion piece, played in full on every tap.
    1 a glass bar tilts in and "Plotting November" types out (Corinthia); the gold button is pressed
@@ -3105,7 +3109,7 @@ function qualsAlert(){ try{ const q=qualsData(), w=q.warn, ahead=trainingAhead()
 
 let qIcaoLoad=false;
 function viewQuals(){
-  if(!window.PTICAO && !qIcaoLoad){ qIcaoLoad=true; loadScript("tzdata.js?b=143").then(()=>{ if(tab==="quals") render() }).catch(()=>{}) }
+  if(!window.PTICAO && !qIcaoLoad){ qIcaoLoad=true; loadScript("tzdata.js?b=144").then(()=>{ if(tab==="quals") render() }).catch(()=>{}) }
   const q=qualsData(), w=q.warn, r=recency(), ar=aeroRows(), ahead=trainingAhead(), its=q.items.map(i=>itemState(i,ahead,w));
   // due soon: everything amber or red, soonest first
   const due=[];
@@ -3894,7 +3898,7 @@ function cardPaint(keepScroll){ requestAnimationFrame(dcGrowAll); const el=docum
   el.innerHTML=cardHTML(); if(keepScroll){ const s2=el.querySelector(".dc-scroll"); if(s2) s2.scrollTop=y } cardSpy() }
 async function openCard(id, from){
   const s=findSector(id); if(!s) return;
-  if(!window.PTICAO){ try{ await loadScript("tzdata.js?b=143") }catch(e){} }
+  if(!window.PTICAO){ try{ await loadScript("tzdata.js?b=144") }catch(e){} }
   dcard={s, key:cardKey(s), from};
   let el=document.getElementById("dcard"); if(!el){ el=document.createElement("div"); el.id="dcard"; el.setAttribute("role","dialog"); el.setAttribute("aria-label","Pilot's data card"); document.body.appendChild(el) }
   el.innerHTML=cardHTML(); el.hidden=false; document.documentElement.classList.add("sheet-open"); cardSpySet(PHASES[0][0]);
@@ -4235,7 +4239,7 @@ document.addEventListener("click", e=>{
     dutyDay=t.dataset.dday; if(t.dataset.go){ tab="duty"; try{localStorage.setItem(LS_KEY+".tab",tab)}catch(_){} } render(); if(t.dataset.go) toTop();
     if(cellR && window.PTMotion&&PTMotion.ready()){ const c=document.querySelector("#view .daynav ~ section.card"); if(c) PTMotion.fromCell(cellR,c) }
     return }
-  if(t.dataset.tab==="osint"){ import("./osint.js?b=143").then(m=>m.openOsint()).catch(()=>{}); return }   // build 91: full-screen OSINT, the tab you were on stays
+  if(t.dataset.tab==="osint"){ import("./osint.js?b=144").then(m=>m.openOsint()).catch(()=>{}); return }   // build 91: full-screen OSINT, the tab you were on stays
   if(t.dataset.tab){ bannerMsg=""; tab=t.dataset.tab; try{localStorage.setItem(LS_KEY+".tab",tab)}catch(_){};
     viewChange(()=>render(),"tab"); return }
   if(t.dataset.go){ tab=t.dataset.go; render(); return }
