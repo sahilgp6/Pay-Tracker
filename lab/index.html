@@ -230,6 +230,13 @@ label.chk{display:flex;gap:8px;align-items:center;font-size:14px;cursor:pointer}
 .hn-oled b{display:block;font:700 34px/1.15 ui-monospace,"SF Mono",Menlo,monospace;color:#f2b84b;font-variant-numeric:tabular-nums}.hn-oled.away b{color:#ff6a3a}
 .hn-bar{display:flex;height:9px;border-radius:5px;overflow:hidden;margin-top:12px;background:#15140f}.hn-bar i{background:#5ee07a}.hn-bar u{background:#ff6a3a}
 .hn-line{display:flex;justify-content:space-between;gap:10px;font-size:14px;margin-top:8px;color:var(--muted)}.hn-line b{color:var(--text)}
+.hd-row{display:flex;gap:10px;align-items:center;margin:12px 0 4px}
+.hn-oled.hd{flex:0 0 auto;min-width:118px}
+.hn-oled.hd b{color:#5cd0dc}
+.hd-pills{display:flex;flex-wrap:wrap;gap:6px}
+.hd-pill{font:600 12px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.06em;padding:7px 9px;border-radius:8px;background:#1d1c1a;color:#9aa3ad;box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
+.hd-pill b{color:#e9eef6;margin-left:4px}
+.hd-pill.lv b{color:#5cd0dc}
 .refx{display:none!important}.refx.ref-open{display:block!important}
 .nextp h3{display:flex;align-items:center;gap:4px}
 .tpair{display:flex;gap:6px;margin-top:6px}.tpair .in{color:var(--text);font-weight:400;letter-spacing:0;text-transform:none}.tpair label{display:flex;flex-direction:column;justify-content:flex-end;white-space:nowrap;gap:2px;font-size:10px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--muted);flex:1 1 0;min-width:0}
@@ -2243,6 +2250,16 @@ function homeNights(all, ym){
   }
   return {base, nights:out};
 }
+// Days at home this month: days off plus leave, by roster code (a colleague's idea). Leave codes are kept apart.
+const HD_LEAVE=/^(PL|CL|SL|SLFT|EL|ML|LWP|LEAVE|AL|CPL)$/;
+function homeDaysBlock(ym){
+  const by={}; let off=0, leave=0;
+  for(const [d,o] of offDays()){ if(d.slice(0,7)!==ym) continue; const c=String(o.code||"OFF").toUpperCase().replace(/^W-?OFF$/,"W-OFF");
+    if(HD_LEAVE.test(c)){ leave++; by[c]=(by[c]||0)+1 } else off++ }
+  const total=off+leave; if(!total) return "";
+  const pills=[off?`<span class="hd-pill">OFF <b>${off}</b></span>`:""].concat(Object.keys(by).sort().map(k=>`<span class="hd-pill lv">${esc(k)} <b>${by[k]}</b></span>`)).join("");
+  return `<div class="hd-row"><div class="hn-oled hd"><span>DAYS AT HOME</span><b>${String(total).padStart(2,"0")}</b></div><div class="hd-pills">${pills}</div></div>`;
+}
 function homeNightsCard(all, day){
   const ym=day.slice(0,7), {base, nights}=homeNights(all, ym);
   const home=nights.filter(x=>x.st==="home").length, away=nights.filter(x=>x.st==="away").length, known=home+away;
@@ -2255,7 +2272,7 @@ function homeNightsCard(all, day){
   const pct=known?Math.round(home/known*100):0, p2=v=>String(v).padStart(2,"0");
   return `<section class="card duty hn"><div class="dhead"><div><h2>Nights at home base</h2><p class="sub">${esc(ymLabel(ym).split(" ")[0])}${known<nights.length?` · ${known} of ${nights.length} nights rostered`:""}</p></div></div>
     <div class="hn-dev"><div class="hn-row"><div class="hn-oled"><span>HOME · ${esc(base)}</span><b>${p2(home)}</b></div><div class="hn-oled away"><span>AWAY</span><b>${p2(away)}</b></div></div>
-      <div class="hn-bar" role="img" aria-label="${home} nights home, ${away} away"><i style="width:${pct}%"></i><u style="width:${100-pct}%"></u></div></div>
+      <div class="hn-bar" role="img" aria-label="${home} nights home, ${away} away"><i style="width:${pct}%"></i><u style="width:${100-pct}%"></u></div>${homeDaysBlock(ym)}</div>
     <div class="hn-line"><span>Longest run at home</span><b>${best} night${best===1?"":"s"}</b></div>
     ${h28+a28?`<div class="hn-line"><span>Last 28 days</span><b>${h28} home · ${a28} away</b></div>`:""}
   </section>`;
