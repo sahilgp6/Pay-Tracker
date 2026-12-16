@@ -3,7 +3,7 @@
 // there is no signal, so the lab and its briefing map open in the air. Map tiles are saved separately by the map
 // itself. Your data is never cached here: it lives in the browser's local storage on your device.
 
-const BUILD = 147;                                    // set by tools/lab-offline.py from lab.js, so every build installs afresh
+const BUILD = 148;                                    // set by tools/lab-offline.py from lab.js, so every build installs afresh
 const CACHE = 'pay-tracker-lab-v7-b' + BUILD;
 const SCOPE = self.registration.scope;               // .../lab/
 const ROOT = new URL('../', SCOPE).href;              // .../ (for the shared PDF reader)
