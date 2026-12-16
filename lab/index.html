@@ -237,6 +237,17 @@ label.chk{display:flex;gap:8px;align-items:center;font-size:14px;cursor:pointer}
 .hd-pill{font:600 12px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.06em;padding:7px 9px;border-radius:8px;background:#1d1c1a;color:#9aa3ad;box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
 .hd-pill b{color:#e9eef6;margin-left:4px}
 .hd-pill.lv b{color:#5cd0dc}
+.dst-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:10px}
+.hn-oled.dst{padding:8px 9px;min-width:0;cursor:pointer}.hn-oled.dst span{font-size:9px;letter-spacing:.06em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hn-oled.dst b{font-size:26px}.hn-oled.dst i{display:block;font:500 10px/1.3 ui-monospace,"SF Mono",Menlo,monospace;color:#5d6570;font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hn-oled.dst.press:active{transform:scale(.97)}.hn-oled.dst.press::after{content:"›";float:right;margin-top:-22px;color:#4a5058;font:600 16px/1 ui-monospace,Menlo,monospace}
+.hn-oled.dst.n b{color:#b79bff}.hn-oled.dst.l b{color:#f2b84b}.hn-oled.dst.w b{color:#ff6a3a}
+.dst-duty{background:var(--surface);border-radius:14px;padding:10px 12px;margin:10px 0;box-shadow:var(--shadow)}
+.dst-dh{display:flex;flex-direction:column;gap:2px;margin-bottom:4px}.dst-dh span{font-size:13px;color:var(--muted)}.dst-dh em{font-style:normal;font-variant-numeric:tabular-nums}
+.dst-hit{color:#ff6a3a;font-weight:700}
+.dst-flt{display:flex;justify-content:space-between;align-items:center;padding:9px 2px;border-top:1px solid var(--line,rgba(127,127,127,.18));cursor:pointer}
+.dst-flt small{display:block;color:var(--muted);font-size:12px}.dst-t{font-variant-numeric:tabular-nums;color:var(--muted)}.dst-t i{font-style:normal;margin-left:8px}
+.item.dst-lit{animation:dstlit 1.8s ease-out .3s both}@keyframes dstlit{0%,30%{box-shadow:0 0 0 3px #ff6a3a}100%{box-shadow:0 0 0 3px transparent}}
 .refx{display:none!important}.refx.ref-open{display:block!important}
 .nextp h3{display:flex;align-items:center;gap:4px}
 .tpair{display:flex;gap:6px;margin-top:6px}.tpair .in{color:var(--text);font-weight:400;letter-spacing:0;text-transform:none}.tpair label{display:flex;flex-direction:column;justify-content:flex-end;white-space:nowrap;gap:2px;font-size:10px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--muted);flex:1 1 0;min-width:0}
@@ -296,16 +307,16 @@ footer{font-size:11.5px;color:var(--muted);display:flex;justify-content:space-be
 <script>/* intro on a fresh open: cover the page until it starts, so the app does not flash first; give up after 3 s if it cannot load */
 try{ if(localStorage.getItem("crewpaylog.lab.intro")!=="off" && !/[?&]nointro/.test(location.search)){ document.documentElement.classList.add("pti-wait"); setTimeout(()=>document.documentElement.classList.remove("pti-wait"),3000) } }catch(e){}</script>
 <style>html.pti-wait::after{content:"";position:fixed;inset:0;z-index:2147482000;background:#f5f2ea}@media (prefers-color-scheme:dark){html.pti-wait::after{background:#10141b}}</style>
-<link rel="stylesheet" href="lab.css?b=142">
-<script src="intro.js?b=142" defer></script>
+<link rel="stylesheet" href="lab.css?b=143">
+<script src="intro.js?b=143" defer></script>
 <script src="vendor/gsap/gsap.min.js" defer></script>
 <script src="vendor/gsap/MotionPathPlugin.min.js" defer></script>
 <script src="vendor/gsap/DrawSVGPlugin.min.js" defer></script>
 <script src="vendor/lenis/lenis.min.js" defer></script>
-<script src="mapdata.js?b=142"></script>
-<script src="motion.js?b=142" defer></script>
-<script src="lab.js?b=142"></script>
-<script type="module" src="field.js?b=142"></script>
+<script src="mapdata.js?b=143"></script>
+<script src="motion.js?b=143" defer></script>
+<script src="lab.js?b=143"></script>
+<script type="module" src="field.js?b=143"></script>
 </head>
 <body>
 <div class="wrap">
@@ -970,7 +981,7 @@ function viewChange(fn, dir){
 // get the 3D globe ready in the background once the app is idle, so tapping the map opens it at once
 let globeWarm=false;
 function warmGlobe(){ if(globeWarm || !document.querySelector(".mapbox")) return; globeWarm=true;
-  const go=()=>import("./world3d.js?b=142").then(m=>m.prewarm&&m.prewarm(matchMedia("(prefers-color-scheme: dark)").matches)).catch(()=>{ globeWarm=false });
+  const go=()=>import("./world3d.js?b=143").then(m=>m.prewarm&&m.prewarm(matchMedia("(prefers-color-scheme: dark)").matches)).catch(()=>{ globeWarm=false });
   (window.requestIdleCallback||((f)=>setTimeout(f,1200)))(go,{timeout:4000}) }
 
 /* ---------- Weather where you land, on the take-home card ----------
@@ -1116,15 +1127,15 @@ const SKY=(()=>{
    the reported direction, the cloud layers settle at their heights, and the TAF's change groups wipe across its
    validity, with a gold mark at your landing time. Informational only: not a substitute for the official briefing. */
 // build 91: keep the OSINT feeds fresh for offline use (quiet; only when online, a few seconds after start)
-setTimeout(()=>{ if(navigator.onLine!==false) import("./osint.js?b=142").then(m=>m.refreshSmall()).catch(()=>{}) }, 6000);
+setTimeout(()=>{ if(navigator.onLine!==false) import("./osint.js?b=143").then(m=>m.refreshSmall()).catch(()=>{}) }, 6000);
 // build 93: the Telegram briefs show weather for my next airports; only their ICAO codes go to my relay (no times, flights or roster)
-async function osintStations(){ try{ if(navigator.onLine===false) return; if(!window.PTICAO) await loadScript("tzdata.js?b=142");
+async function osintStations(){ try{ if(navigator.onLine===false) return; if(!window.PTICAO) await loadScript("tzdata.js?b=143");
   const ids=[...new Set(wxStations().map(l=>icaoOf(l.stn)).filter(Boolean))].slice(0,8), key=ids.join(",");
   if(key===localStorage.getItem(LS_KEY+".osst") && Date.now()-(+localStorage.getItem(LS_KEY+".osstT")||0)<6*HR) return;
   const r=await fetch("https://pt-osint.sahilgp6.workers.dev/stations",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({icao:ids})});
   if(r.ok){ localStorage.setItem(LS_KEY+".osst",key); localStorage.setItem(LS_KEY+".osstT",String(Date.now())) } }catch(e){} }
 setTimeout(osintStations, 9000); addEventListener("online",()=>setTimeout(osintStations,3000));
-addEventListener("online",()=>import("./osint.js?b=142").then(m=>m.refreshSmall()).catch(()=>{}));
+addEventListener("online",()=>import("./osint.js?b=143").then(m=>m.refreshSmall()).catch(()=>{}));
 const WXRELAY_DEFAULT="https://pt-wx.sahilgp6.workers.dev";   // your Cloudflare relay (answers only sahilgp6.github.io)
 const wxRelay=()=>{ try{ return localStorage.getItem(LS_KEY+".wxrelay")||WXRELAY_DEFAULT }catch(e){ return WXRELAY_DEFAULT } };
 let MT={at:0, data:{}, busy:false, err:""};
@@ -1135,7 +1146,7 @@ function wxStations(){
   return [...seen.values()];
 }
 async function metarFetch(force){
-  if(!window.PTICAO) await loadScript("tzdata.js?b=142");
+  if(!window.PTICAO) await loadScript("tzdata.js?b=143");
   const relay=wxRelay(), legs=wxStations(), ids=legs.map(l=>icaoOf(l.stn)).filter(Boolean);
   if(!relay){ MT.err="relay"; return }
   if(!ids.length || MT.busy || !navigator.onLine) return;
@@ -1231,7 +1242,7 @@ function wxSheetPaint(animate){
   if(body.dataset.h===html) return; body.dataset.h=html; body.innerHTML=html; if(animate!==false) wxSheetMotion(body);
 }
 async function openWx(){
-  if(!window.PTICAO){ try{ await loadScript("tzdata.js?b=142") }catch(e){} }   // airport codes first, so no card says "no ICAO code"
+  if(!window.PTICAO){ try{ await loadScript("tzdata.js?b=143") }catch(e){} }   // airport codes first, so no card says "no ICAO code"
   $("#sheetBody").dataset.h=""; openSheet({kind:"wx"}); metarFetch(false);
 }
 
@@ -1408,7 +1419,7 @@ function rosterPdfEvents(grid, mode){
   return {evs:kept, skipped:skipped.filter(inMonth)};
 }
 window.__sky={peek:()=>SKY.peek(), legs:()=>wxLegs()};
-window.__rpdf={parse:async (buf,mode)=>{ await loadScript("tzdata.js?b=142"); const g=parseRosterGrid(await pdfGrid(buf)); return {mode:mode||pdfMode(g), ...rosterPdfEvents(g, mode||pdfMode(g)||"utc")} }, grid:async buf=>parseRosterGrid(await pdfGrid(buf))};
+window.__rpdf={parse:async (buf,mode)=>{ await loadScript("tzdata.js?b=143"); const g=parseRosterGrid(await pdfGrid(buf)); return {mode:mode||pdfMode(g), ...rosterPdfEvents(g, mode||pdfMode(g)||"utc")} }, grid:async buf=>parseRosterGrid(await pdfGrid(buf))};
 function rpdfRun(){ const {evs, skipped}=rosterPdfEvents(rpdf.grid, rpdf.mode||"utc"); rpdf.evs=evs; rpdf.skipped=skipped }
 async function readRosterPdf(file){
   rpdfBusy="Reading "+file.name+"…"; rpdf=null; render();
@@ -1416,7 +1427,7 @@ async function readRosterPdf(file){
     const grid=parseRosterGrid(await pdfGrid(await file.arrayBuffer()));
     rpdfBusy="";
     if(grid.year==null || !grid.days.length){ showBanner("That PDF does not look like a crew app monthly roster. Nothing was saved."); render(); return }
-    if(!window.PTTZ) await loadScript("tzdata.js?b=142");
+    if(!window.PTTZ) await loadScript("tzdata.js?b=143");
     rpdf={name:file.name, label:ymLabel(grid.year+"-"+String(grid.month+1).padStart(2,"0")), grid, mode:pdfMode(grid)};
     rpdfRun();
   }catch(e){ rpdfBusy=""; showBanner(e&&e.message==="load"?"The PDF reader could not be fetched. Connect to the internet once and try again.":"Could not read that PDF. Nothing was saved.") }
@@ -2260,6 +2271,47 @@ function homeDaysBlock(ym){
   const pills=[off?`<span class="hd-pill">OFF <b>${off}</b></span>`:""].concat(Object.keys(by).sort().map(k=>`<span class="hd-pill lv">${esc(k)} <b>${by[k]}</b></span>`)).join("");
   return `<div class="hd-row"><div class="hn-oled hd"><span>DAYS AT HOME</span><b>${String(total).padStart(2,"0")}</b></div><div class="hd-pills">${pills}</div></div>`;
 }
+// Fatigue counts this month (a colleague's idea): nights in a row, 10 h+ duties, WOCL duties. Each tile opens a sheet listing
+// those duties and their flights; a flight there jumps to its row on the Flights tab.
+// Actual times where entered, else planned. WOCL duty = report or sign-out 02:00-05:59 IST (Sahil's definition); a night = FDP
+// touching 00:00-06:00 IST (same as the night-duty checks).
+function dutyStats(all, ym){
+  const X=d=>d.hasActual?d.A:d.P;
+  const D=all.duties.filter(d=>X(d)&&X(d).report!=null&&istDate(X(d).report).slice(0,7)===ym).sort((p,q)=>X(p).report-X(q).report);
+  const inW=ms=>{ const m=istMin(ms); return m>=120&&m<360 };
+  const long=D.filter(d=>X(d).duty>=600), wocl=D.filter(d=>inW(X(d).report)||inW(X(d).signout));
+  // nights in a row: calendar nights whose 00:00-06:00 IST window an FDP touches
+  const nd=new Map(); for(const d of all.duties){ const x=X(d); if(!x||!x.night||x.fdpEnd==null) continue;
+    const d0=Math.floor((x.report+IST_OFF)/DAY), d1=Math.floor((x.fdpEnd+IST_OFF)/DAY);
+    for(let k=d0; k<=d1; k++){ const st=k*DAY-IST_OFF; if(Math.min(x.fdpEnd,st+6*HR)>Math.max(x.report,st)) nd.set(k,(nd.get(k)||[]).concat(d)) } }
+  let best=0, bestEnd=null; for(const k of [...nd.keys()].sort((p,q)=>p-q)){ let n=0; while(nd.has(k-n)) n++; if(istDate(k*DAY-IST_OFF+HR).slice(0,7)===ym && n>best){ best=n; bestEnd=k } }
+  const run=[]; if(best) for(let k=bestEnd-best+1;k<=bestEnd;k++) for(const d of nd.get(k)) if(!run.includes(d)) run.push(d);
+  return {D, X, long, wocl, best, run, nightsN:D.filter(d=>X(d).night).length};
+}
+const DST={n:"Nights in a row", l:"10 h+ duties", w:"WOCL duties"};
+function dutyStatsBlock(all, ym){
+  const st=dutyStats(all, ym); if(!st.D.length) return "";
+  const p2=v=>String(v).padStart(2,"0"), tile=(k,cls,lbl,v,sub)=>`<div class="hn-oled dst ${cls}${v?" press":""}"${v?` role="button" tabindex="0" data-dstat="${k}" data-dsym="${ym}" aria-label="${DST[k]}: ${v}. Show the duties."`:""}><span>${lbl}</span><b>${p2(v)}</b><i>${sub}</i></div>`;
+  return `<div class="dst-grid">${tile("n","n","NIGHTS IN ROW",st.best,`${st.nightsN} night${st.nightsN===1?"":"s"}`)}${tile("l","l","10 H+ DUTIES",st.long.length,`of ${st.D.length}`)}${tile("w","w","WOCL DUTIES",st.wocl.length,"02:00–06:00")}</div>`;
+}
+function dstatSheet(x){
+  const all=fdtlCache||fdtlAll(), st=dutyStats(all, x.ym), X=st.X, list=x.k==="n"?st.run:x.k==="l"?st.long:st.wocl;
+  const dl=ms=>{ const t=new Date(ms+IST_OFF); return t.toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short",timeZone:"UTC"}) };
+  const tm=ms=>{ const t=new Date(ms+IST_OFF); return String(t.getUTCHours()).padStart(2,"0")+":"+String(t.getUTCMinutes()).padStart(2,"0") };
+  const inW=ms=>{ const m=istMin(ms); return m>=120&&m<360 };
+  const flag=(ms)=>x.k==="w"&&inW(ms)?' class="dst-hit"':"";
+  const rows=list.map(d=>{ const v=X(d), secs=(d.secs||[]).filter(s=>s.uid);
+    return `<div class="dst-duty"><div class="dst-dh"><b>${esc(dl(v.report))}</b><span>report <em${flag(v.report)}>${tm(v.report)}</em> · off <em${flag(v.signout)}>${tm(v.signout)}</em> · <em${x.k==="l"?' class="dst-hit"':""}>${hm(v.duty)}</em> duty</span></div>
+      ${secs.length?secs.map(s=>`<div role="button" tabindex="0" class="dst-flt press" data-dsgo="${esc(s.uid)}"><span><b>${esc(s.from||"?")} → ${esc(s.to||"?")}</b><small>${esc(s.flt||"")}${s.kind==="dh"?" · deadhead":""}</small></span><span class="dst-t">${tm(s.start)}<i>›</i></span></div>`).join(""):`<p class="note">No flights on this duty.</p>`}</div>` }).join("");
+  const sub=x.k==="n"?`${st.best} night${st.best===1?"":"s"} in a row`:x.k==="l"?"Report to sign-out of 10 h or more":"Report or sign-out between 02:00 and 06:00";
+  return `<div class="sh-head"><div><h2 id="sheetTitle">${DST[x.k]} · ${esc(ymLabel(x.ym).split(" ")[0])}</h2><p class="sub">${sub}. Times IST; tap a flight to see it in Flights.</p></div></div>${rows||'<p class="note">None this month.</p>'}`;
+}
+// a flight in that sheet: close it and show the flight's row in Flights, lit up for a moment
+function dstatGo(uid){ let hit=null; for(const ym of Object.keys(months)) for(const r of ((months[ym]||{}).sectors||[])) if(r.uid===uid) hit={ym,r};
+  closeSheet(true); if(!hit){ showBanner("That flight is not in your Flights list."); return }
+  cur=hit.ym; const t=document.querySelector('.tabbar [data-tab="log"]'); if(tab!=="log"&&t) t.click(); else render();
+  setTimeout(()=>{ const row=document.querySelector(`#view .item[data-sheet="${hit.r.id}"]`); if(!row) return;
+    row.scrollIntoView({behavior:RM()?"auto":"smooth", block:"center"}); row.classList.remove("dst-lit"); void row.offsetWidth; row.classList.add("dst-lit") }, 420) }
 function homeNightsCard(all, day){
   const ym=day.slice(0,7), {base, nights}=homeNights(all, ym);
   const home=nights.filter(x=>x.st==="home").length, away=nights.filter(x=>x.st==="away").length, known=home+away;
@@ -2272,7 +2324,7 @@ function homeNightsCard(all, day){
   const pct=known?Math.round(home/known*100):0, p2=v=>String(v).padStart(2,"0");
   return `<section class="card duty hn"><div class="dhead"><div><h2>Nights at home base</h2><p class="sub">${esc(ymLabel(ym).split(" ")[0])}${known<nights.length?` · ${known} of ${nights.length} nights rostered`:""}</p></div></div>
     <div class="hn-dev"><div class="hn-row"><div class="hn-oled"><span>HOME · ${esc(base)}</span><b>${p2(home)}</b></div><div class="hn-oled away"><span>AWAY</span><b>${p2(away)}</b></div></div>
-      <div class="hn-bar" role="img" aria-label="${home} nights home, ${away} away"><i style="width:${pct}%"></i><u style="width:${100-pct}%"></u></div>${homeDaysBlock(ym)}</div>
+      <div class="hn-bar" role="img" aria-label="${home} nights home, ${away} away"><i style="width:${pct}%"></i><u style="width:${100-pct}%"></u></div>${homeDaysBlock(ym)}${dutyStatsBlock(all, ym)}</div>
     <div class="hn-line"><span>Longest run at home</span><b>${best} night${best===1?"":"s"}</b></div>
     ${h28+a28?`<div class="hn-line"><span>Last 28 days</span><b>${h28} home · ${a28} away</b></div>`:""}
   </section>`;
@@ -2754,7 +2806,7 @@ function mapCtx(view, month){ return {apx:APX||new Map(), base:(profile.base||"B
   pdfLib:async()=>{ if(!window.pdfjsLib) await loadScript("../pdfjs/pdf.min.js"); const lib=window.pdfjsLib; lib.GlobalWorkerOptions.workerSrc="../pdfjs/pdf.worker.min.js"; return lib }} }
 function openBrief(){
   if(briefOpen) return; briefOpen=true; apMap();
-  import("./brief.js?b=142").then(m=>m.openBriefMap(mapCtx("brief", monthMapData())))
+  import("./brief.js?b=143").then(m=>m.openBriefMap(mapCtx("brief", monthMapData())))
     .catch(e=>{ briefOpen=false; showBanner("The map could not open: "+(e&&e.message||e)) });
 }
 function openWorld(){
@@ -2763,7 +2815,7 @@ function openWorld(){
   if(briefOpen) return; briefOpen=true;
   const kk=calc(cur), flown=new Set(d.sectors.filter(x=>x.date).map(x=>+x.date.slice(8,10)));
   const ld=globeLoader({label:ymLabel(cur), ym:cur, routes:seen.size, apts:stns.size, mins:kk.totMin||0, flown});
-  import("./brief.js?b=142").then(m=>ld.quiet.then(()=>ld.cancelled?null:m.openBriefMap(mapCtx("month", monthMapData()))))
+  import("./brief.js?b=143").then(m=>ld.quiet.then(()=>ld.cancelled?null:m.openBriefMap(mapCtx("month", monthMapData()))))
     .then(g=>{ if(!g) briefOpen=false; ld.done() })
     .catch(()=>{ briefOpen=false; ld.done(); openGlobeOld() });
 }
@@ -2779,7 +2831,7 @@ function openGlobeOld(){   // the build 64 globe, used only if the map cannot st
     stations:[...stns.keys()].map(k=>({code:k, ...APX.get(k), home:k===base, abroad:!IN_AIRPORTS.has(k)})),
     bubble:bubbleHTML, onClose:()=>{ globe=null } };
   const kk=calc(cur), flown=new Set(d.sectors.filter(x=>x.date).map(x=>+x.date.slice(8,10)));
-  import("./world3d.js?b=142").then(m=>m.openGlobe(data)).then(g=>{ if(!g) return; globe=g; window.__globe=g; armHaptics(g.wrap) }).catch(()=>openWorld2D());
+  import("./world3d.js?b=143").then(m=>m.openGlobe(data)).then(g=>{ if(!g) return; globe=g; window.__globe=g; armHaptics(g.wrap) }).catch(()=>openWorld2D());
 }
 /* Loading screen for the globe: an eight-second motion piece, played in full on every tap.
    1 a glass bar tilts in and "Plotting November" types out (Corinthia); the gold button is pressed
@@ -3053,7 +3105,7 @@ function qualsAlert(){ try{ const q=qualsData(), w=q.warn, ahead=trainingAhead()
 
 let qIcaoLoad=false;
 function viewQuals(){
-  if(!window.PTICAO && !qIcaoLoad){ qIcaoLoad=true; loadScript("tzdata.js?b=142").then(()=>{ if(tab==="quals") render() }).catch(()=>{}) }
+  if(!window.PTICAO && !qIcaoLoad){ qIcaoLoad=true; loadScript("tzdata.js?b=143").then(()=>{ if(tab==="quals") render() }).catch(()=>{}) }
   const q=qualsData(), w=q.warn, r=recency(), ar=aeroRows(), ahead=trainingAhead(), its=q.items.map(i=>itemState(i,ahead,w));
   // due soon: everything amber or red, soonest first
   const due=[];
@@ -3842,7 +3894,7 @@ function cardPaint(keepScroll){ requestAnimationFrame(dcGrowAll); const el=docum
   el.innerHTML=cardHTML(); if(keepScroll){ const s2=el.querySelector(".dc-scroll"); if(s2) s2.scrollTop=y } cardSpy() }
 async function openCard(id, from){
   const s=findSector(id); if(!s) return;
-  if(!window.PTICAO){ try{ await loadScript("tzdata.js?b=142") }catch(e){} }
+  if(!window.PTICAO){ try{ await loadScript("tzdata.js?b=143") }catch(e){} }
   dcard={s, key:cardKey(s), from};
   let el=document.getElementById("dcard"); if(!el){ el=document.createElement("div"); el.id="dcard"; el.setAttribute("role","dialog"); el.setAttribute("aria-label","Pilot's data card"); document.body.appendChild(el) }
   el.innerHTML=cardHTML(); el.hidden=false; document.documentElement.classList.add("sheet-open"); cardSpySet(PHASES[0][0]);
@@ -4039,6 +4091,7 @@ function findSector(id){ return monthData(cur).sectors.find(x=>x.id===id) }
 function renderSheet(){
   const w=$("#sheetWrap"); if(!sheet){ return }
   if(sheet.kind==="wx"){ wxSheetPaint(); return }
+  if(sheet.kind==="dstat"){ const h=dstatSheet(sheet), body=$("#sheetBody"); if(body.innerHTML!==h) body.innerHTML=h; return }
   const s=findSector(sheet.id); if(!s){ closeSheet(true); return }
   const body=$("#sheetBody"), html=sectorSheet(s);
   if(body.innerHTML!==html){ body.innerHTML=html;
@@ -4156,6 +4209,8 @@ document.addEventListener("click", e=>{
   if(t.dataset.world){ openWorld(); return }
   if(t.dataset.brief){ openBrief(); return }
   if(t.dataset.wx){ if(Date.now()<wxNoTap) return; openWx(); return }
+  if(t.dataset.dstat){ openSheet({kind:"dstat", k:t.dataset.dstat, ym:t.dataset.dsym}); return }
+  if(t.dataset.dsgo){ dstatGo(t.dataset.dsgo); return }
   if(t.dataset.mxrefresh){ metarFetch(true); return }
   if(t.dataset.flip){ t.classList.toggle("flipped"); if(t.classList.contains("flipped") && window.PTMotion&&PTMotion.ready()) PTMotion.steps(t.querySelector(".tb")); return }
   if(t.dataset.sheet){ const sc=findSector(t.dataset.sheet), dh=sc&&(sc.kind==="dh"||sc.kind==="dhx");   // build 100: deadheads have no data card
@@ -4180,7 +4235,7 @@ document.addEventListener("click", e=>{
     dutyDay=t.dataset.dday; if(t.dataset.go){ tab="duty"; try{localStorage.setItem(LS_KEY+".tab",tab)}catch(_){} } render(); if(t.dataset.go) toTop();
     if(cellR && window.PTMotion&&PTMotion.ready()){ const c=document.querySelector("#view .daynav ~ section.card"); if(c) PTMotion.fromCell(cellR,c) }
     return }
-  if(t.dataset.tab==="osint"){ import("./osint.js?b=142").then(m=>m.openOsint()).catch(()=>{}); return }   // build 91: full-screen OSINT, the tab you were on stays
+  if(t.dataset.tab==="osint"){ import("./osint.js?b=143").then(m=>m.openOsint()).catch(()=>{}); return }   // build 91: full-screen OSINT, the tab you were on stays
   if(t.dataset.tab){ bannerMsg=""; tab=t.dataset.tab; try{localStorage.setItem(LS_KEY+".tab",tab)}catch(_){};
     viewChange(()=>render(),"tab"); return }
   if(t.dataset.go){ tab=t.dataset.go; render(); return }
