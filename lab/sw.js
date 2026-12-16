@@ -3,7 +3,7 @@
 // there is no signal, so the lab and its briefing map open in the air. Map tiles are saved separately by the map
 // itself. Your data is never cached here: it lives in the browser's local storage on your device.
 
-const BUILD = 141;                                    // set by tools/lab-offline.py from lab.js, so every build installs afresh
+const BUILD = 142;                                    // set by tools/lab-offline.py from lab.js, so every build installs afresh
 const CACHE = 'pay-tracker-lab-v7-b' + BUILD;
 const SCOPE = self.registration.scope;               // .../lab/
 const ROOT = new URL('../', SCOPE).href;              // .../ (for the shared PDF reader)
@@ -56,6 +56,7 @@ const PRECACHE = [
   'delay/assets/sub_cockpit.png',
   'delay/assets/sub_enemy.png',
   'delay/assets/sub_top.png',
+  'delay/assets/sweep_top.png',
   'delay/assets/tank_back.png',
   'delay/assets/tank_cockpit.png',
   'delay/assets/tank_enemy.png',
@@ -78,6 +79,7 @@ const PRECACHE = [
   'delay/games/pool.html',
   'delay/games/ship.html',
   'delay/games/sub.html',
+  'delay/games/sweep.html',
   'delay/games/tank.html',
   'fonts/b612-mono-latin-400.woff2',
   'fonts/b612-mono-latin-700.woff2',
