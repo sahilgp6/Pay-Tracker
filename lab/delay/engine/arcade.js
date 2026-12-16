@@ -90,10 +90,13 @@ function deck(opts, h) {
     key('pk-mini', 'GAMES', () => { document.documentElement.classList.add('fd-out'); setTimeout(() => { location.href = '../index.html'; }, 240); }, null, minis);
     pad.mute = key('pk-mini', Snd.muted ? 'SOUND' : 'MUTE', () => { Snd.setMuted(!Snd.muted); label(pad.mute, Snd.muted ? 'SOUND' : 'MUTE'); }, null, minis);
     // stick: spring-centred thumb cap, read as 8-way (here 4-way: the larger axis wins) once past a third of its travel
-    const joy = d.querySelector('.joy'), cap = joy.querySelector('.cap'); let sid = null;
+    // 4-way games read the stick from where the thumb landed, so a swipe up that starts below the centre is an up, not a
+    // down then an up (that turned Bag Train round). Analog games keep the fixed centre they were tuned with.
+    const joy = d.querySelector('.joy'), cap = joy.querySelector('.cap'); let sid = null, ox = 0, oy = 0;
+    const rel = !h.onStick;
     const mv = e => {
       const r = joy.getBoundingClientRect(), R = r.width * .34;
-      let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2); const m = Math.hypot(dx, dy);
+      let dx = e.clientX - (rel ? ox : r.left + r.width / 2), dy = e.clientY - (rel ? oy : r.top + r.height / 2); const m = Math.hypot(dx, dy);
       if (m > R) { dx *= R / m; dy *= R / m; }
       cap.style.transform = `translate(${dx}px,${dy}px)`;
       const ax = dx / R, ay = dy / R;
@@ -106,7 +109,7 @@ function deck(opts, h) {
       else if (held.y && Y > .25 && X < Y * 1.6) setDir(0, Math.sign(ay));
       else if (X > Y) setDir(Math.sign(ax), 0); else setDir(0, Math.sign(ay));
     };
-    joy.addEventListener('pointerdown', e => { e.preventDefault(); Snd.init(); sid = e.pointerId; try { joy.setPointerCapture(e.pointerId); } catch (err) {} joy.classList.add('on'); mv(e); });
+    joy.addEventListener('pointerdown', e => { e.preventDefault(); Snd.init(); sid = e.pointerId; ox = e.clientX; oy = e.clientY; try { joy.setPointerCapture(e.pointerId); } catch (err) {} joy.classList.add('on'); mv(e); });
     joy.addEventListener('pointermove', e => { if (e.pointerId === sid) mv(e); });
     const ju = e => { if (e.pointerId !== sid) return; sid = null; joy.classList.remove('on'); cap.style.transform = ''; setDir(0, 0); h.onStick && h.onStick(0, 0); };
     joy.addEventListener('pointerup', ju); joy.addEventListener('pointercancel', ju); joy.addEventListener('lostpointercapture', ju);
