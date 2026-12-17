@@ -3,8 +3,11 @@
 // there is no signal, so the lab and its briefing map open in the air. Map tiles are saved separately by the map
 // itself. Your data is never cached here: it lives in the browser's local storage on your device.
 
-const BUILD = 148;                                    // set by tools/lab-offline.py from lab.js, so every build installs afresh
-const CACHE = 'pay-tracker-lab-v7-b' + BUILD;
+const BUILD = 149;                                    // set by tools/lab-offline.py from lab.js, so every build installs afresh
+// One cache, updated in place. A new build overwrites each file as it downloads; a file that cannot be fetched or saved
+// (no signal, or the phone short of space) keeps its earlier copy, so a half-finished update never leaves holes.
+// (Builds up to 148 used a fresh cache per build and threw the old one away, which on a full phone lost files offline.)
+const CACHE = 'pay-tracker-lab-files';
 const SCOPE = self.registration.scope;               // .../lab/
 const ROOT = new URL('../', SCOPE).href;              // .../ (for the shared PDF reader)
 const PRECACHE = [
@@ -121,18 +124,27 @@ const PRECACHE = [
 // One saved copy per file, under its address without ?b=…, so the newest download always replaces the older one.
 const key = u => { const x = new URL(u, SCOPE); x.search = ''; x.hash = ''; return x.href; };
 
+const OLD = k => k.startsWith('pay-tracker-lab-v');   // per-build caches from before
+
 self.addEventListener('install', event => {
   self.skipWaiting();
-  // fetch every file fresh; if one cannot be fetched, keep the copy saved by the previous build so nothing goes missing offline
-  event.waitUntil(caches.open(CACHE).then(c => Promise.all(PRECACHE.map(u =>
-    fetch(u, {cache: 'no-cache'}).then(r => { if(!r.ok) throw 0; return c.put(key(u), r) })
-      .catch(() => caches.match(key(u), {ignoreSearch: true}).then(old => old ? c.put(key(u), old) : null).catch(() => null))))));
+  event.waitUntil((async () => {
+    const c = await caches.open(CACHE);
+    // carry over whatever the old per-build cache holds, so nothing is lost if this download is cut short
+    for(const k of (await caches.keys()).filter(OLD)){ try{ const o = await caches.open(k); for(const r of await o.keys()){ if(!(await c.match(r))){ const v = await o.match(r); if(v) await c.put(r, v) } } }catch(e){} }
+    // then fetch every file fresh, four at a time; a failure keeps the copy already saved
+    const list = PRECACHE.slice(); const one = async u => { for(let t = 0; t < 2; t++){ try{ const r = await fetch(u, {cache: 'no-cache'}); if(r.ok){ await c.put(key(u), r); return } }catch(e){} } };
+    await Promise.all([0, 1, 2, 3].map(async () => { while(list.length) await one(list.shift()) }));
+  })());
 });
 
 self.addEventListener('activate', event => {
-  event.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys.filter(k => k.startsWith('pay-tracker-lab-') && k !== CACHE).map(k => caches.delete(k))))
-    .then(() => self.clients.claim()));
+  event.waitUntil((async () => {
+    // the old per-build caches go only once every file is in the new one
+    try{ const c = await caches.open(CACHE); let all = true; for(const u of PRECACHE) if(!(await c.match(key(u)))){ all = false; break }
+      if(all) for(const k of (await caches.keys()).filter(OLD)) await caches.delete(k) }catch(e){}
+    await self.clients.claim();
+  })());
 });
 
 self.addEventListener('fetch', event => {
