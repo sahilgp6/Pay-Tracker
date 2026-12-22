@@ -315,11 +315,33 @@ const INFRA = [
 
 
 /* satellites: positions from saved orbits, so they keep moving offline */
+const SAT_FLAGS = [
+  [/ISS|ZARYA/i, "🌐", "INTL"],
+  [/^(GSAT|INSAT|CARTOSAT|RESOURCESAT|EOS-0|IRNSS|NAVIC|RISAT|OCEANSAT|ADITYA|CHANDRAYAAN|MEGHA|SARAL|SCATSAT|ASTROSAT|HYSIS)/i, "🇮🇳", "INDIA"],
+  [/^(CSS|TIANHE|WENTIAN|MENGTIAN|SHENZHOU|TIANZHOU|YAOGAN|FENGYUN|FY-|BEIDOU|GAOFEN|GF-|TIANTONG|SHIJIAN|SJ-|JILIN|ZIYUAN|HY-|HAIYANG|CZ-)/i, "🇨🇳", "CHINA"],
+  [/^(COSMOS|KOSMOS|GLONASS|METEOR|PROGRESS|SOYUZ|RESURS|KANOPUS|LUCH|YAMAL|EXPRESS|EKSPRESS|MERIDIAN|BARS|PERSONA|LIANA)/i, "🇷🇺", "RUSSIA"],
+  [/^(USA |GPS |NOAA|GOES|LANDSAT|STARLINK|IRIDIUM|NROL|TDRS|SBIRS|AEHF|WGS|MUOS|DMSP|DSP |SBSS|GSSAP|JPSS|SUOMI|AQUA|TERRA|AURA|ICESAT|JWT|HST|TESS)/i, "🇺🇸", "USA"],
+  [/^(GALILEO|SENTINEL|METEOSAT|MSG-|MTG-|METOP|ENVISAT|ERS-|SMOS|SWARM|CRYO|AEOLUS|BIOMASS)/i, "🇪🇺", "EU/ESA"],
+  [/^(ONEWEB|SKYNET|NOVA|UK-DMC|CARBONITE)/i, "🇬🇧", "UK"],
+  [/^(ALOS|HIMAWARI|QZS|MICHIBIKI|IGS|GOSAT|GCOM|ASNARO|SLIM|XRISM)/i, "🇯🇵", "JAPAN"],
+  [/^(SPOT|PLEIADES|HELIOS|CSO|SYRACUSE|CERES|ELISA|SWOT)/i, "🇫🇷", "FRANCE"],
+  [/^(SAR-LUPE|TERRASAR|TANDEM-X|SARAH|HEINRICH)/i, "🇩🇪", "GERMANY"],
+  [/^(ARIRANG|KOMPSAT|KOREASAT|CAS500)/i, "🇰🇷", "S. KOREA"],
+  [/^(OFEQ|EROS|AMOS|TECSAR|DROR)/i, "🇮🇱", "ISRAEL"],
+  [/^(RADARSAT|RCM-|SCISAT|NEOSSAT|SAPPHIRE)/i, "🇨🇦", "CANADA"],
+  [/^(TURKSAT|GOKTURK|IMECE)/i, "🇹🇷", "TURKEY"],
+  [/^(YAHSAT|KHALIFASAT|MBZ-SAT|DUBAISAT)/i, "🇦🇪", "UAE"],
+  [/^(ARABSAT|SAUDISAT|BADR)/i, "🇸🇦", "SAUDI"],
+  [/^(HISPASAT|PAZ|INGENIO)/i, "🇪🇸", "SPAIN"],
+  [/^(COSMO-SKYMED|PRISMA|SICRAL)/i, "🇮🇹", "ITALY"]
+];
+function satFlag(name){ for(const [re, fl, ct] of SAT_FLAGS) if(re.test(name)) return [fl, ct]; return ["🛰️", ""] }
 function buildSats(){
   const sl = window.satellite; if(!sl) return;
   const seen = new Set(), list = [], on = prefs.satGroups || ["vis"];
   const add = (arr, cat) => { for(const t of arr || []){ const id = t.l1.slice(2, 7); if(seen.has(id)) continue; seen.add(id);
-    try{ list.push({name:t.name, id, cat, rec:sl.twoline2satrec(t.l1, t.l2)}) }catch(e){} } };
+    const [flag, ctry] = satFlag(t.name);
+    try{ list.push({name:t.name, id, cat, flag, ctry, rec:sl.twoline2satrec(t.l1, t.l2)}) }catch(e){} } };
   add((S.data.stations || []).slice(0, 12), "station");
   for(const [k, , fk, cat] of SAT_GROUPS) if(on.includes(k)) add(S.data[fk], cat);
   S.sats = list; moveSats();
@@ -336,7 +358,7 @@ function footprintGeo(lat, lon, altKm){
 }
 function moveSats(){
   if(!S || !S.map || !S.map.getSource("os-sat") || !window.satellite) return; const d = new Date(), f = [];
-  for(const s of S.sats){ const p = satAt(s.rec, d); if(!p || !isFinite(p.lon)) continue; s.p = p; f.push(pt(p, {id:s.id, name:s.name, cat:s.cat || "visual", iss:/ISS|ZARYA/.test(s.name) ? 1 : 0})) }
+  for(const s of S.sats){ const p = satAt(s.rec, d); if(!p || !isFinite(p.lon)) continue; s.p = p; f.push(pt(p, {id:s.id, name:s.name, flag:s.flag || "🛰️", cat:s.cat || "visual", iss:/ISS|ZARYA/.test(s.name) ? 1 : 0})) }
   S.map.getSource("os-sat").setData(fc(prefs.on.sat ? f : []));
   if(S.sel && S.sel.k === "sat"){ const fp = S.sel.s.p ? footprintGeo(S.sel.s.p.lat, S.sel.s.p.lon, S.sel.s.p.alt) : null; setSrc("os-foot", fp ? [fp] : []); paintCard() }
 }
@@ -420,7 +442,8 @@ function addLayers(map){
   map.addLayer({id:"os-foot-l", type:"line", source:"os-foot", paint:{"line-color":"#00E676", "line-width":1, "line-dasharray":[3, 3], "line-opacity":.5}});
   map.addLayer({id:"os-orbit", type:"line", source:"os-orbit", paint:{"line-color":"#00E676", "line-width":1, "line-dasharray":[2, 3], "line-opacity":.7}});
   map.addLayer({id:"os-sat", type:"circle", source:"os-sat", paint:{"circle-radius":["case", ["==", ["get", "iss"], 1], 5, ["==", ["get", "cat"], "military"], 3.4, 2.7], "circle-color":["match", ["get", "cat"], "station", "#00E676", "military", "#FF3D3D", "weather", "#00E5FF", "gnss", "#FFD700", "geo", "#B388FF", "#7CFC9A"], "circle-stroke-color":"#04040A", "circle-stroke-width":.8}});
-  map.addLayer({id:"os-sat-l", type:"symbol", source:"os-sat", filter:["==", ["get", "iss"], 1], layout:{"text-field":["get", "name"], "text-size":10, "text-offset":[0, 1.2], "text-font":["Noto Sans Regular"]}, paint:{"text-color":"#00E676", "text-halo-color":"#04040A", "text-halo-width":1}});
+  map.addLayer({id:"os-sat-f", type:"symbol", source:"os-sat", minzoom:2.2, layout:{"text-field":["get", "flag"], "text-size":10, "text-offset":[0, -1.1], "text-allow-overlap":false}});
+  map.addLayer({id:"os-sat-l", type:"symbol", source:"os-sat", filter:["==", ["get", "iss"], 1], layout:{"text-field":["concat", ["get", "flag"], " ", ["get", "name"]], "text-size":10, "text-offset":[0, 1.2], "text-font":["Noto Sans Regular"]}, paint:{"text-color":"#00E676", "text-halo-color":"#04040A", "text-halo-width":1}});
   map.addLayer({id:"os-emg", type:"circle", source:"os-emg", paint:{"circle-radius":12, "circle-color":"rgba(255,215,0,.18)", "circle-stroke-color":"#FFD700", "circle-stroke-width":1.8}});
   map.addLayer({id:"os-ac", type:"symbol", source:"os-ac", layout:{"icon-image":"os-plane", "icon-size":["interpolate", ["linear"], ["zoom"], 3, .5, 9, .9], "icon-rotate":["get", "trk"], "icon-rotation-alignment":"map", "icon-allow-overlap":true, "icon-ignore-placement":true},
     paint:{"icon-color":["case", ["==", ["get", "mil"], 1], "#FF3D3D", ["==", ["get", "emg"], 1], "#FFD700", "#00E5FF"], "icon-opacity":["case", ["==", ["get", "old"], 1], .35, .95]}});
@@ -515,13 +538,13 @@ function feedItems(){
   for(const s of (S.data.sigmet || []).slice(0, 12)) it.push({t:s.from || S.at.sigmet, tag:"SIGMET", c:"#FF9500", txt:`${s.fir} ${s.hazard} ${s.qual || ""}`.trim(), o:{k:"sigmet", ...s, lon:s.coords[0][0], lat:s.coords[0][1]}});
   for(const j of S.jam || []) it.push({t:S.acAt || Date.now(), tag:"GNSS", c:"#FF3D3D", txt:`GPS degradation ${j.pct}% (${j.bad}/${j.total}) near ${ll(j.lat, j.lon)}`, o:j});
   for(const a of S.data.alerts || []) it.push({t:Date.parse(a.issue_datetime + "Z") || 0, tag:"SPACE", c:"#B388FF", txt:String(a.message || "").split("\n").find(l => /^(ALERT|WARNING|WATCH|SUMMARY)/.test(l)) || "Space weather notice"});
-  for(const p of S.places || []) for(const i of p.items.slice(0, 3)) it.push({t:i.t, tag:"NEWS", c:"#FF4081", txt:`${p.name}: ${i.title}`, o:p});
+  for(const p of S.places || []) for(const i of p.items.slice(0, 6)) it.push({t:i.t, tag:"NEWS", c:"#FF4081", txt:`${p.name}: ${i.title}`, o:p});
   for(const o of S.outs || []) it.push({t:o.start, tag:"NET", c:"#FFD700", txt:`Internet outage, ${o.name}`, o});
   for(const a of [...S.ac, ...S.mil]) if(/^7[567]00$/.test(a.sq || "")) it.push({t:S.acAt, tag:"SQK " + a.sq, c:"#FFD700", txt:`${a.cs || a.hex} squawking ${a.sq}`, o:a});
   return it.filter(i => i.t).sort((a, b) => b.t - a.t);
 }
 function paintTicker(){
-  if(!S) return; const it = feedItems().slice(0, 14), kp = kpNow();
+  if(!S) return; const it = feedItems().slice(0, 24), kp = kpNow();
   const html = it.map(i => `<span><b style="color:${i.c}">${esc(i.tag)}</b> ${esc(i.txt)}</span>`).join("") + (kp != null ? `<span><b style="color:#00E676">Kp ${Math.round(kp)}</b> geomagnetic</span>` : "");
   const box = S.el.querySelector(".os-tickin"); box.innerHTML = html ? html + html : `<span>No saved data yet. Open with signal once.</span>`; box.classList.toggle("run", !!html && !RM());
 }
@@ -570,7 +593,7 @@ function paintCard(){
     sub = [o.type, o.reg, o.mil ? "MILITARY" : "CIVIL", o.jam ? "GNSS DEGRADED" : "", S.acSrc && !o.mil ? "VIA " + S.acSrc.toUpperCase() : ""].filter(Boolean).join(" · ");
     grid = [["ALT", o.alt == null ? "—" : o.alt >= 10000 ? "FL" + Math.round(o.alt / 100) : Math.round(o.alt) + "ft"], ["GS", o.gs == null ? "—" : Math.round(o.gs) + "kt"], ["HDG", String(Math.round(o.trk || 0)).padStart(3, "0") + "°"], ["SQK", o.sq || "—"]];
     acts = `<button data-os="follow"${S.follow ? ' class="on"' : ""}>${S.follow ? "TRACKING" : "TRACK"}</button><span>${o.owner ? esc(o.owner) : Date.now() - S.acAt > 2 * MIN ? "SEEN " + ago(S.acAt) + " AGO" : "LIVE"}</span>` }
-  else if(o.k === "sat"){ const p = o.s.p || {}, fp = p.alt ? Math.round(Math.acos(6371 / (6371 + p.alt)) * 6371) : 0; ico = "sat"; head = `NORAD ${o.s.id} · ${String(o.s.cat || "SAT").toUpperCase()} · ${p.lat != null ? ll(p.lat, p.lon) : ""}`; title = o.s.name; sub = `ORBIT FROM SAVED DATA${fp ? " · HORIZON " + fp + " KM" : ""}`;
+  else if(o.k === "sat"){ const p = o.s.p || {}, fp = p.alt ? Math.round(Math.acos(6371 / (6371 + p.alt)) * 6371) : 0; ico = "sat"; head = `NORAD ${o.s.id} · ${String(o.s.cat || "SAT").toUpperCase()}${o.s.ctry ? " · " + o.s.ctry : ""} · ${p.lat != null ? ll(p.lat, p.lon) : ""}`; title = `${o.s.flag || ""} ${o.s.name}`.trim(); sub = `ORBIT FROM SAVED DATA${fp ? " · HORIZON " + fp + " KM" : ""}`;
     grid = [["ALT", p.alt ? Math.round(p.alt) + "km" : "—"], ["VEL", p.v ? p.v.toFixed(1) + "km/s" : "—"], ["LAT", p.lat != null ? p.lat.toFixed(1) : "—"], ["LON", p.lon != null ? p.lon.toFixed(1) : "—"]];
     acts = `<span>DASHED: 95 MIN ORBIT &amp; FOOTPRINT</span>` }
   else if(o.k === "sigmet"){ ico = "sigmet"; head = `SIGMET · ${o.fir} · ${ll(o.lat, o.lon)}`; title = `${o.hazard || "HAZARD"}${o.qual ? " · " + o.qual : ""}`; sub = "AviationWeather.gov";
@@ -585,10 +608,10 @@ function paintCard(){
   else if(o.k === "ship"){ ico = "ship"; head = `AIS · MMSI ${o.id} · ${ll(o.lat, o.lon)}`; title = o.name || "MMSI " + o.id; sub = [SHIPT[shipCls(o.type)], o.call].filter(Boolean).join(" · ");
     grid = [["SOG", o.sog != null ? o.sog.toFixed(1) + "kt" : "—"], ["COG", o.cog != null ? Math.round(o.cog) + "°" : "—"], ["DEST", o.dest || "—"], ["SEEN", ago(Date.parse(o.t) || S.shipAt)]] }
   else if(o.k === "zone"){ ico = "conf"; head = `CONFLICT · ${String(o.sev).toUpperCase()} · ${ll(o.lat, o.lon)}`; title = o.label; sub = "Editorial rating (OSIRIS list)";
-    const rel = (S.places || []).filter(p => (o.label + " " + o.desc).toUpperCase().includes(p.name.toUpperCase())).flatMap(p => p.items).slice(0, 4);
+    const rel = (S.places || []).filter(p => (o.label + " " + o.desc).toUpperCase().includes(p.name.toUpperCase())).flatMap(p => p.items).slice(0, 6);
     S.camHtml = `<p class="os-txt">${esc(o.desc)}</p>` + rel.map(i => `<a class="os-hl" href="${esc(i.link)}" target="_blank" rel="noopener">${esc(i.title)} <i>${esc(i.src)} · ${ago(i.t)}</i></a>`).join("") }
   else if(o.k === "place"){ ico = "news"; head = `NEWS · ${o.items.length} HEADLINES · ${ll(o.lat, o.lon)}`; title = o.name.toUpperCase(); sub = "Pinned by the place named in the headline";
-    S.camHtml = o.items.slice(0, 8).map(i => `<a class="os-hl" href="${esc(i.link)}" target="_blank" rel="noopener">${esc(i.title)} <i>${esc(i.src)} · ${ago(i.t)}</i></a>`).join("") }
+    S.camHtml = o.items.slice(0, 20).map(i => `<a class="os-hl" href="${esc(i.link)}" target="_blank" rel="noopener">${esc(i.title)} <i>${esc(i.src)} · ${ago(i.t)}</i></a>`).join("") }
   else if(o.k === "tv"){ ico = "news"; head = `LIVE TV · ${ll(o.lat, o.lon)}`; title = o.name; sub = [o.city, o.ctry].filter(Boolean).join(", "); link = o.url;
     const ch = (o.url.match(/channel[=\/]([A-Za-z0-9_-]+)/) || [])[1];
     S.camHtml = navigator.onLine === false ? `<p class="os-empty">Live TV needs signal</p>` : o.embed && ch ? `<iframe class="os-vid" src="https://www.youtube.com/embed/live_stream?channel=${esc(ch)}&mute=1&autoplay=1&playsinline=1" allow="autoplay; encrypted-media" allowfullscreen></iframe>` : `<p class="os-empty">This channel only plays on YouTube. Tap SOURCE.</p>` }
@@ -614,7 +637,7 @@ function paintCard(){
 /* ---------- panels: feed, search, recon, alerts ---------- */
 function panel(html){ const p = S.el.querySelector(".os-panel"); p.classList.remove("os-low"); if(html == null){ p.hidden = true; return } p.innerHTML = `<div class="os-ph"><b></b><button data-os="pclose" aria-label="Close">${svg("x")}</button></div>` + html; p.hidden = false }
 function showFeed(){
-  const it = feedItems().slice(0, 80), age = Math.max(...["quakes", "disasters", "events"].map(k => S.at[k] || 0));
+  const it = feedItems().slice(0, 150), age = Math.max(...["quakes", "disasters", "events"].map(k => S.at[k] || 0));
   panel(`<div class="os-pt">LIVE FEED · UPDATED ${ago(age).toUpperCase()}${navigator.onLine === false ? " · OFFLINE" : ""}</div>` + (it.length ? it.map((i, n) => `<button class="os-row" data-os-i="${n}"><b style="color:${i.c}">${esc(i.tag)}</b><span>${esc(i.txt)}</span><i>${ago(i.t)}</i></button>`).join("") : `<p class="os-empty">Nothing saved yet. Open OSINT once with signal.</p>`));
   S.feed = it;
 }
@@ -624,7 +647,7 @@ function showSearch(){
   i.addEventListener("input", () => { const q = i.value.trim().toUpperCase(), res = S.el.querySelector(".os-res"); if(q.length < 2){ res.innerHTML = ""; return }
     const hits = [];
     for(const a of [...S.ac, ...S.mil]) if((a.cs || "").toUpperCase().includes(q) || (a.reg || "").toUpperCase().includes(q) || (a.hex || "").toUpperCase() === q) hits.push({o:a, tag:"AIR", txt:`${a.cs || a.hex} ${a.type || ""}`});
-    for(const s of S.sats) if(s.name.toUpperCase().includes(q)) hits.push({o:{k:"sat", id:s.id, s}, tag:"SAT", txt:s.name});
+    for(const s of S.sats) if(s.name.toUpperCase().includes(q) || (s.ctry || "").includes(q)) hits.push({o:{k:"sat", id:s.id, s}, tag:"SAT", txt:`${s.flag || ""} ${s.name}`.trim()});
     for(const f of INFRA) if(f.name.toUpperCase().includes(q) || f.type.includes(q)) hits.push({o:f, tag:f.type.slice(0, 5), txt:f.name});
     for(const s of S.data.sigmet || []) if((s.fir || "").toUpperCase().includes(q) || (s.hazard || "").toUpperCase().includes(q)) hits.push({o:{k:"sigmet", ...s, lon:s.coords[0][0], lat:s.coords[0][1]}, tag:"SIGMT", txt:`${s.fir} ${s.hazard}`});
     for(const q2 of S.data.quakes || []) if((q2.place || "").toUpperCase().includes(q)) hits.push({o:q2, tag:"QUAKE", txt:`M${(q2.mag || 0).toFixed(1)} ${q2.place}`});
