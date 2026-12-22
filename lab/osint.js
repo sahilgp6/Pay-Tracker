@@ -344,7 +344,7 @@ function addImages(map){
 }
 function addLayers(map){
   const src = id => map.addSource(id, {type:"geojson", data:fc([])});
-  ["os-dn", "os-front", "os-sigmet", "os-zone", "os-jam", "os-fire", "os-quake", "os-gdacs", "os-eonet", "os-infra", "os-out", "os-aq", "os-place", "os-tv", "os-cam", "os-ship", "os-draw", "os-trail", "os-orbit", "os-sat", "os-ac", "os-selp"].forEach(src);
+  ["os-dn", "os-front", "os-sigmet", "os-zone", "os-jam", "os-fire", "os-quake", "os-gdacs", "os-eonet", "os-infra", "os-out", "os-aq", "os-place", "os-tv", "os-cam", "os-ship", "os-draw", "os-route", "os-trail", "os-orbit", "os-sat", "os-ac", "os-selp"].forEach(src);
   map.addLayer({id:"os-dn-f", type:"fill", source:"os-dn", filter:["==", ["get", "k"], "night"], paint:{"fill-color":"#02030A", "fill-opacity":.38}});
   map.addLayer({id:"os-dn-l", type:"line", source:"os-dn", filter:["==", ["get", "k"], "term"], paint:{"line-color":"#D4AF37", "line-width":1.2, "line-opacity":.55, "line-dasharray":[3, 3]}});
   map.addLayer({id:"os-front-f", type:"fill", source:"os-front", filter:["==", ["geometry-type"], "Polygon"], paint:{"fill-color":"#FF3D3D", "fill-opacity":.16}});
@@ -376,6 +376,7 @@ function addLayers(map){
   map.addLayer({id:"os-draw-f", type:"fill", source:"os-draw", filter:["==", ["geometry-type"], "Polygon"], paint:{"fill-color":"#D4AF37", "fill-opacity":.12}});
   map.addLayer({id:"os-draw-l", type:"line", source:"os-draw", filter:["!=", ["geometry-type"], "Point"], paint:{"line-color":"#D4AF37", "line-width":1.6, "line-dasharray":[2, 1]}});
   map.addLayer({id:"os-draw-p", type:"circle", source:"os-draw", filter:["==", ["geometry-type"], "Point"], paint:{"circle-radius":4, "circle-color":"#D4AF37"}});
+  map.addLayer({id:"os-route", type:"line", source:"os-route", paint:{"line-color":"#D4AF37", "line-width":1.6, "line-dasharray":[3, 3], "line-opacity":.75}});
   map.addLayer({id:"os-trail", type:"line", source:"os-trail", paint:{"line-color":"#00E5FF", "line-width":2, "line-dasharray":[2, 2], "line-opacity":.85}});
   map.addLayer({id:"os-orbit", type:"line", source:"os-orbit", paint:{"line-color":"#00E676", "line-width":1, "line-dasharray":[2, 3], "line-opacity":.7}});
   map.addLayer({id:"os-sat", type:"circle", source:"os-sat", paint:{"circle-radius":["case", ["==", ["get", "iss"], 1], 5, 2.6], "circle-color":"#00E676", "circle-stroke-color":"#04040A", "circle-stroke-width":.8}});
@@ -483,10 +484,20 @@ function paintTicker(){
 }
 
 /* ---------- selection card ---------- */
+function arcBetween(a, b){
+  const r = Math.PI / 180, d2r = Math.PI / 180, lat1 = a[1] * d2r, lon1 = a[0] * d2r, lat2 = b[1] * d2r, lon2 = b[0] * d2r;
+  const d = 2 * Math.asin(Math.sqrt(Math.sin((lat2 - lat1) / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin((lon2 - lon1) / 2) ** 2));
+  if(!d || !isFinite(d)) return [a, b];
+  const pts = []; for(let i = 0; i <= 24; i++){ const f = i / 24, A = Math.sin((1 - f) * d) / Math.sin(d), B = Math.sin(f * d) / Math.sin(d);
+    const x = A * Math.cos(lat1) * Math.cos(lon1) + B * Math.cos(lat2) * Math.cos(lon2), y = A * Math.cos(lat1) * Math.sin(lon1) + B * Math.cos(lat2) * Math.sin(lon2), z = A * Math.sin(lat1) + B * Math.sin(lat2);
+    pts.push([Math.atan2(y, x) / r, Math.atan2(z, Math.hypot(x, y)) / r]) }
+  return pts;
+}
 function select(o){
   S.sel = o; S.follow = false;
   setSrc("os-selp", o && o.lon != null ? [pt(o, {})] : o && o.k === "sat" && o.s.p ? [pt(o.s.p, {})] : []);
   setSrc("os-orbit", o && o.k === "sat" ? [orbitOf(o.s)] : []);
+  setSrc("os-route", o && o.k === "ac" && o.arc ? [{type:"Feature", geometry:{type:"LineString", coordinates:o.arc}, properties:{}}] : []);
   const tr = o && o.k === "ac" && S.trails && S.trails.get(o.id);
   setSrc("os-trail", tr && tr.length > 1 ? [{type:"Feature", geometry:{type:"LineString", coordinates:[...tr, [o.lon, o.lat]]}, properties:{}}] : []);
   if(o && o.k === "ac") lookupAc(o);
@@ -499,7 +510,11 @@ async function lookupAc(a){
   if(!S || !S.sel || S.sel.id !== a.id) return;
   const A = ac && ac.response && ac.response.aircraft, R = rt && rt.response && rt.response.flightroute;
   if(A){ a.type = a.type || A.icao_type; a.reg = a.reg || A.registration; a.owner = A.registered_owner }
-  if(R){ a.from = (R.origin || {}).iata_code || (R.origin || {}).icao_code; a.to = (R.destination || {}).iata_code || (R.destination || {}).icao_code }
+  if(R){ a.from = (R.origin || {}).iata_code || (R.origin || {}).icao_code; a.to = (R.destination || {}).iata_code || (R.destination || {}).icao_code;
+    if(R.origin && R.destination && R.origin.latitude != null && R.destination.latitude != null){
+      a.arc = arcBetween([R.origin.longitude, R.origin.latitude], [R.destination.longitude, R.destination.latitude]);
+      setSrc("os-route", [{type:"Feature", geometry:{type:"LineString", coordinates:a.arc}, properties:{}}]);
+    } }
   paintCard();
 }
 const ll = (lat, lon) => `${Math.abs(lat).toFixed(1)}${lat >= 0 ? "N" : "S"} ${Math.abs(lon).toFixed(1)}${lon >= 0 ? "E" : "W"}`;
@@ -532,7 +547,7 @@ function paintCard(){
   else if(o.k === "tv"){ ico = "news"; head = `LIVE TV · ${ll(o.lat, o.lon)}`; title = o.name; sub = [o.city, o.ctry].filter(Boolean).join(", "); link = o.url;
     const ch = (o.url.match(/channel[=\/]([A-Za-z0-9_-]+)/) || [])[1];
     S.camHtml = navigator.onLine === false ? `<p class="os-empty">Live TV needs signal</p>` : o.embed && ch ? `<iframe class="os-vid" src="https://www.youtube.com/embed/live_stream?channel=${esc(ch)}&mute=1&autoplay=1&playsinline=1" allow="autoplay; encrypted-media" allowfullscreen></iframe>` : `<p class="os-empty">This channel only plays on YouTube. Tap SOURCE.</p>` }
-  else if(o.k === "outage"){ ico = "net"; head = `IODA · INTERNET OUTAGE`; title = o.name; sub = "Detected by " + (o.src || "IODA"); grid = [["START", o.start ? zulu(o.start).slice(0, 5) + "Z" : "—"], ["AGO", ago(o.start)], ["LENGTH", o.dur ? Math.round(o.dur / 60) + "min" : "ongoing"], ["SCORE", o.score ? Math.round(o.score).toLocaleString() : "—"]] }
+  else if(o.k === "outage"){ ico = "net"; head = `IODA · INTERNET OUTAGE`; title = o.name; sub = "Detected by " + (o.src || "IODA"); grid = [["START", o.start ? zulu(o.start).slice(0, 5) + "Z" : "—"], ["AGO", ago(o.start)], ["LENGTH", o.dur ? Math.round(o.dur / 60) + "min" : "ongoing"], ["SCORE", o.score ? Math.round(o.score).toLocaleString() : "—"]]; acts = `<button data-os-piv="sdn|${esc(o.name)}">SANCTIONS CHECK</button><span>IODA</span>` }
   else if(o.k === "aq"){ ico = "aq"; head = `AIR QUALITY · OPEN-METEO · ${ll(o.lat, o.lon)}`; title = o.name.toUpperCase(); sub = o.aqi <= 50 ? "Good" : o.aqi <= 100 ? "Moderate" : o.aqi <= 150 ? "Unhealthy for sensitive groups" : o.aqi <= 200 ? "Unhealthy" : "Very unhealthy";
     grid = [["US AQI", Math.round(o.aqi)], ["PM2.5", o.pm != null ? o.pm.toFixed(0) + "µg" : "—"], ["AT", zulu(o.t).slice(0, 5) + "Z"], ["AGO", ago(o.t)]] }
   else if(o.k === "cam"){ ico = "cam"; head = `${o.src || "PUBLIC CAMERA"} · ${ll(o.lat, o.lon)}`; title = o.name; sub = [o.city, o.ctry].filter(Boolean).join(", "); link = o.ext;
@@ -576,8 +591,8 @@ async function showCyber(){
   const r = await getFeed("cyber"), d = r.data; if(!S) return;
   if(!d){ panel(`<div class="os-pt">CYBER &amp; INFRASTRUCTURE THREATS</div><p class="os-empty">Unavailable${navigator.onLine === false ? " offline until loaded once" : ""}.</p>`); return }
   const rw = (d.ransom || []).slice(0, 15).map(x => `<div class="os-row"><b style="color:#FF3D3D">${esc(x.group || "RW")}</b><span>${esc(x.victim)}${x.ctry ? " (" + esc(x.ctry) + ")" : ""}${x.sector ? " · " + esc(x.sector) : ""}</span><i>${x.at ? ago(Date.parse(x.at)) : ""}</i></div>`).join("");
-  const kv = (d.kev || []).slice(0, 12).map(x => `<div class="os-row"><b style="color:#FF9500">${esc(x.id)}</b><span>${esc(x.vendor)} ${esc(x.product)} — ${esc(x.name)}</span><i>${esc(x.added)}</i></div>`).join("");
-  const fd = (d.feodo || []).slice(0, 10).map(x => `<div class="os-row"><b style="color:#FFD700">C2</b><span>${esc(x.ip)}:${esc(x.port)} · ${esc(x.mw)} (${esc(x.ctry || "?")})</span><i>${esc(x.st)}</i></div>`).join("");
+  const kv = (d.kev || []).slice(0, 12).map(x => `<button class="os-row" data-os-piv="cve|${esc(x.id)}"><b style="color:#FF9500">${esc(x.id)}</b><span>${esc(x.vendor)} ${esc(x.product)} — ${esc(x.name)}</span><i>${esc(x.added)}</i></button>`).join("");
+  const fd = (d.feodo || []).slice(0, 10).map(x => `<button class="os-row" data-os-piv="ip|${esc(x.ip)}"><b style="color:#FFD700">C2</b><span>${esc(x.ip)}:${esc(x.port)} · ${esc(x.mw)} (${esc(x.ctry || "?")})</span><i>${esc(x.st)}</i></button>`).join("");
   panel(`<div class="os-pt">CYBER &amp; THREATS · UPDATED ${ago(r.at).toUpperCase()}</div>
     <div class="os-kv"><span>FEODO C2 <b>${d.feodoCount || 0}</b></span><span>RANSOM <b>${(d.ransom || []).length}</b></span><span>KEV <b>${(d.kev || []).length}</b></span></div>
     <div class="os-sec">RECENT RANSOMWARE VICTIMS (RANSOMWARE.LIVE)</div>${rw || '<p class="os-empty">None</p>'}
@@ -717,6 +732,7 @@ function onClick(e){
     if(L === "rain"){ if(prefs.on.rain) addRain(); else if(S.map && S.map.getLayer("os-rain")){ S.map.removeLayer("os-rain"); S.map.removeSource("os-rain") } }
     paintData(); paintAircraft(); moveSats(); if(L === "ac" && prefs.on.ac) loadAircraft(); return }
   if(b.dataset.osF){ prefs.acFilter = b.dataset.osF; savePrefs(); paintAircraft(); return }
+  if(b.dataset.osPiv){ const [t, v] = b.dataset.osPiv.split("|"); rtool = t; showRecon(); const i = S.el.querySelector(".os-rq input"); if(i){ i.value = v; runRecon() } return }
   if(b.dataset.osQ){ const i = S.el.querySelector(".os-rq input"); if(i){ i.value = b.dataset.osQ; askAI() } return }
   if(b.dataset.osP){ prefs.proj = b.dataset.osP; savePrefs(); paintPills(); if(S.map) S.map.setProjection({type:prefs.proj}); return }
   if(b.dataset.osV){ prefs.look = b.dataset.osV; savePrefs(); paintPills(); if(S.map && S.map.getLayer("os-satimg")){ S.map.setLayoutProperty("os-satimg", "visibility", prefs.look === "sat" ? "visible" : "none"); S.map.setLayoutProperty("os-s2img", "visibility", prefs.look === "s2" ? "visible" : "none") } if(prefs.look === "sat" && navigator.onLine === false) toast("Satellite imagery shows only where you looked before"); return }
