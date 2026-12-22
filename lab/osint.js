@@ -153,7 +153,13 @@ async function loadAll(force){
   if(prefs.on.news) ks.push("news", "gdelt"); if(prefs.on.net) ks.push("outages"); if(prefs.on.conf) ks.push("front");
   loadMil();
   if(prefs.on.aq) loadAQ();
-  await Promise.all(ks.map(async k => { const r = await getFeed(k, force); if(!S) return; S.at[k] = r.at; S.live = S.live || {}; S.live[k] = r.live;
+  await Promise.all(ks.map(async k => {
+    if(!force){ try{ const c = await caches.open(OC), hit = await c.match(RELAY + FEEDS[k].u);
+      if(hit){ const txt = await hit.text(), at = +hit.headers.get("x-at") || 0, raw = FEEDS[k].text ? txt : JSON.parse(txt);
+        if(S){ S.at[k] = at; S.live = S.live || {}; S.live[k] = Date.now() - at < FEEDS[k].ttl;
+          if(k === "tle" || k === "stations" || k.startsWith("sat_")) S.data[k] = P.tle(raw); else if(P[k]) S.data[k] = P[k](raw); else S.data[k] = raw;
+          schedulePaint() } } }catch(e){} }
+    const r = await getFeed(k, force); if(!S) return; S.at[k] = r.at; S.live = S.live || {}; S.live[k] = r.live;
     if(k === "tle" || k === "stations" || k.startsWith("sat_")){ S.data[k] = P.tle(r.data) } else if(P[k]) S.data[k] = P[k](r.data); else S.data[k] = r.data;
     schedulePaint() }));
 }
@@ -340,11 +346,12 @@ function orbitOf(s){ const out = [], d0 = Date.now(); let seg = [];
 
 /* ---------- map ---------- */
 async function startMap(){
-  const B = await import("./brief.js?b=149"), ml = await B.loadLib();
-  if(!window.satellite) await new Promise(res => { const s = document.createElement("script"); s.src = new URL("./vendor/satellite/satellite.min.js", import.meta.url).href; s.onload = res; s.onerror = res; document.head.appendChild(s) });
+  const satP = window.satellite ? Promise.resolve() : new Promise(res => { const s = document.createElement("script"); s.src = new URL("./vendor/satellite/satellite.min.js", import.meta.url).href; s.onload = res; s.onerror = res; document.head.appendChild(s) });
+  const [B] = await Promise.all([import("./brief.js?b=149"), satP]);
+  const ml = await B.loadLib();
   if(!S) return; buildSats();
   let style;
-  try{ const raw = await (await B.cget(B.STYLES.dark, true)).text(); style = JSON.parse(B.toP(raw)) }
+  try{ const raw = await (await B.cget(B.STYLES.dark, false)).text(); style = JSON.parse(B.toP(raw)) }
   catch(e){ const g = await import("./globedata.js"); const rings = g.WORLD.split("|").map(r => r.trim().split(" ").map(p => p.split(",").map(Number)));
     style = {version:8, sources:{land:{type:"geojson", data:{type:"Feature", geometry:{type:"MultiPolygon", coordinates:rings.map(r => [r])}, properties:{}}}},
       layers:[{id:"bg", type:"background", paint:{"background-color":"#04040A"}}, {id:"land", type:"fill", source:"land", paint:{"fill-color":"#0E1220", "fill-outline-color":"rgba(212,175,55,.35)"}}]};
