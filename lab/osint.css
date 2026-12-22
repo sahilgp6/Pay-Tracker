@@ -89,3 +89,7 @@
 .os-leg div{display:flex;align-items:center;gap:7px;font-size:10px;color:#c9d4e3}
 .os-dot{width:10px;height:10px;border-radius:50%;flex:none;border:1.5px solid currentColor}
 .os-dot.sq{border-radius:1px}
+.os-satbar{position:absolute;left:52px;top:calc(env(safe-area-inset-top) + 122px);display:flex;border:1px solid var(--bd);background:var(--panel);z-index:2;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.os-satbar button{padding:5px 7px;font-size:8.5px;letter-spacing:.1em;color:#8fa2b8!important;border-right:1px solid rgba(255,255,255,.06)!important}
+.os-satbar button:last-child{border-right:0!important}
+.os-satbar button.on{color:var(--grn)!important;background:rgba(0,230,118,.14)!important}

@@ -12,14 +12,18 @@ const FEEDS = {
   mil:{u:"/military", ttl:MIN}, rain:{u:"/rain", ttl:10 * MIN},
   sdn:{u:"/sanctions", ttl:7 * 24 * H, text:1}, feodo:{u:"/threats", ttl:6 * H}, kev:{u:"/kev", ttl:24 * H},
   news:{u:"/news", ttl:15 * MIN}, gdelt:{u:"/gdelt", ttl:20 * MIN}, front:{u:"/frontlines", ttl:6 * H}, outages:{u:"/outages", ttl:20 * MIN}, markets:{u:"/markets", ttl:10 * MIN},
-  sigmet:{u:"/sigmet", ttl:5 * MIN}, cyber:{u:"/cyber", ttl:15 * MIN}
+  sigmet:{u:"/sigmet", ttl:5 * MIN}, cyber:{u:"/cyber", ttl:15 * MIN},
+  sat_mil:{u:"/tle?group=military", ttl:12 * H, text:1}, sat_wx:{u:"/tle?group=weather", ttl:12 * H, text:1},
+  sat_gnss:{u:"/tle?group=gps-ops", ttl:12 * H, text:1}, sat_geo:{u:"/tle?group=geo", ttl:12 * H, text:1},
+  sat_sar:{u:"/tle?group=sarsat", ttl:12 * H, text:1}
 };
+const SAT_GROUPS = [["vis", "VIS", "tle", "visual"], ["mil", "MIL", "sat_mil", "military"], ["wx", "WX", "sat_wx", "weather"], ["gnss", "GNSS", "sat_gnss", "gnss"], ["geo", "GEO", "sat_geo", "geo"], ["sar", "SAR", "sat_sar", "sarsat"]];
 const SMALL = ["quakes", "disasters", "events", "kp", "flares", "alerts", "tle", "stations", "fires", "news", "gdelt", "outages", "markets", "sigmet"];
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;"}[c]));
 const RM = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const zulu = t => new Date(t).toISOString().slice(11, 19) + "Z";
 const ago = t => { if(!t) return "never"; const m = Math.round((Date.now() - t) / MIN); return m < 1 ? "now" : m < 60 ? m + "m" : m < 1440 ? Math.round(m / 60) + "h" : Math.round(m / 1440) + "d" };
-const prefs = (() => { try{ const p = JSON.parse(localStorage.getItem(PKEY) || "{}"); return Object.assign({look:"map", proj:"globe", acFilter:"all"}, p, {on:Object.assign({ac:1, sat:1, quake:1, fire:1, dis:1, rain:0, ship:0, cam:0, conf:1, news:1, net:0, aq:0, sigmet:1, jam:1, daynight:1, infra:0}, p.on || {})}) }catch(e){ return {on:{ac:1, sat:1, quake:1, fire:1, dis:1, rain:0, sigmet:1, jam:1, daynight:1, infra:0}, look:"map", proj:"globe", acFilter:"all"} } })();
+const prefs = (() => { try{ const p = JSON.parse(localStorage.getItem(PKEY) || "{}"); return Object.assign({look:"map", proj:"globe", acFilter:"all", satGroups:["vis"]}, p, {on:Object.assign({ac:1, sat:1, quake:1, fire:1, dis:1, rain:0, ship:0, cam:0, conf:1, news:1, net:0, aq:0, sigmet:1, jam:1, daynight:1, infra:0}, p.on || {})}) }catch(e){ return {on:{ac:1, sat:1, quake:1, fire:1, dis:1, rain:0, sigmet:1, jam:1, daynight:1, infra:0}, look:"map", proj:"globe", acFilter:"all", satGroups:["vis"]} } })();
 prefs.on.ship = 0;   // ships dropped in build 96 (AISStream refuses Cloudflare)
 const savePrefs = () => { try{ localStorage.setItem(PKEY, JSON.stringify(prefs)) }catch(e){} };
 
@@ -95,6 +99,7 @@ export async function openOsint(){
     <button class="os-x" data-os="close" aria-label="Close OSINT">${svg("x")}</button></div>
     <div class="os-stat"><span>ZULU <i data-os-z></i></span><span>STATUS <em data-os-live></em></span><span>TRACKED <u data-os-n>0</u></span><span>SOLAR <em data-os-kp>Kp ?</em></span></div></div>
     <div class="os-acbar" hidden><button data-os-f="all">ALL</button><button data-os-f="mil">MIL</button><button data-os-f="emg" class="emg">EMG</button></div>
+    <div class="os-satbar" hidden>${SAT_GROUPS.map(([k, l]) => `<button data-os-sg="${k}">${l}</button>`).join("")}</div>
     <div class="os-rail">${RAIL.map(([k, l]) => `<button data-os-l="${k}" aria-label="${l}" aria-pressed="false">${svg(k)}<em hidden></em></button>`).join("")}
     <hr><button data-os="feed" aria-label="Live feed">${svg("feed")}</button><button data-os="cyber" aria-label="Cyber & threats">${svg("cyber")}</button><button data-os="search" aria-label="Search">${svg("search")}</button><button data-os="mkt" aria-label="Markets">${svg("mkt")}</button><button data-os="recon" aria-label="Recon">${svg("recon")}</button><button data-os="ai" aria-label="Assistant">${svg("ai")}</button><button data-os="legend" aria-label="Map legend">${svg("legend")}</button></div>
     <div class="os-rr"><button data-os="north" aria-label="North up">${svg("north")}</button><button data-os="loc" aria-label="My location">${svg("loc")}</button>
@@ -127,11 +132,12 @@ export function closeOsint(){
 async function loadAll(force){
   if(!S) return;
   const ks = ["quakes", "disasters", "events", "fires", "kp", "flares", "alerts", "tle", "stations"];
+  for(const [k, , fk] of SAT_GROUPS) if((prefs.satGroups || ["vis"]).includes(k) && !ks.includes(fk)) ks.push(fk);
   if(prefs.on.rain) ks.push("rain");
   if(prefs.on.sigmet) ks.push("sigmet");
   if(prefs.on.news) ks.push("news", "gdelt"); if(prefs.on.net) ks.push("outages"); if(prefs.on.conf) ks.push("front");
   await Promise.all(ks.map(async k => { const r = await getFeed(k, force); if(!S) return; S.at[k] = r.at; S.live = S.live || {}; S.live[k] = r.live;
-    if(k === "tle" || k === "stations"){ S.data[k] = P.tle(r.data) } else if(P[k]) S.data[k] = P[k](r.data); else S.data[k] = r.data }));
+    if(k === "tle" || k === "stations" || k.startsWith("sat_")){ S.data[k] = P.tle(r.data) } else if(P[k]) S.data[k] = P[k](r.data); else S.data[k] = r.data }));
   if(!S) return;
   S.mil = S.data.mil || [];
   if(navigator.onLine !== false && (!S.milAt || Date.now() - S.milAt > MIN)) for(const u of ["https://api.adsb.lol/v2/mil", "https://api.airplanes.live/v2/mil", "https://opendata.adsb.fi/api/v2/mil"]){
@@ -283,25 +289,40 @@ const INFRA = [
   {id:"nu-nat", type:"NUCLEAR", name:"Natanz Facility", lat:33.72, lon:51.72, note:"Uranium enrichment complex, central Iran"},
   {id:"nu-kud", type:"NUCLEAR", name:"Kudankulam NPP", lat:8.17, lon:77.71, note:"India's largest nuclear power complex, Tamil Nadu"},
   {id:"nu-tar", type:"NUCLEAR", name:"Tarapur Atomic Station", lat:19.83, lon:72.66, note:"Nuclear power station north of Mumbai"},
-  {id:"nu-yong", type:"NUCLEAR", name:"Yongbyon Complex", lat:39.8, lon:125.75, note:"DPRK nuclear research & reactor site"}
+  {id:"nu-yong", type:"NUCLEAR", name:"Yongbyon Complex", lat:39.8, lon:125.75, note:"DPRK nuclear research & reactor site"},
+  {id:"in-vabb", type:"BASE", name:"Mumbai (VABB)", lat:19.09, lon:72.87, note:"Western India primary international & naval-adjacent hub"},
+  {id:"in-vidp", type:"BASE", name:"Delhi (VIDP)", lat:28.56, lon:77.1, note:"Northern India primary civil & IAF Hindon/Palam corridor"},
+  {id:"in-kar", type:"BASE", name:"INS Kadamba (Karwar)", lat:14.79, lon:74.13, note:"Indian Navy Western Fleet carrier base"},
+  {id:"in-anc", type:"BASE", name:"Andaman & Nicobar Cmd", lat:11.65, lon:92.73, note:"Tri-service command overlooking Malacca approaches"},
+  {id:"in-leh", type:"BASE", name:"Leh / Ladakh (VILH)", lat:34.14, lon:77.55, note:"High-altitude Himalayan strategic air hub"}
 ].map(x => ({k:"infra", ...x}));
 
 
 /* satellites: positions from saved orbits, so they keep moving offline */
 function buildSats(){
   const sl = window.satellite; if(!sl) return;
-  const seen = new Set(), list = [];
-  for(const t of [...(S.data.stations || []).slice(0, 12), ...(S.data.tle || [])]){ if(seen.has(t.l1.slice(2, 7))) continue; seen.add(t.l1.slice(2, 7));
-    try{ list.push({name:t.name, id:t.l1.slice(2, 7), rec:sl.twoline2satrec(t.l1, t.l2)}) }catch(e){} }
+  const seen = new Set(), list = [], on = prefs.satGroups || ["vis"];
+  const add = (arr, cat) => { for(const t of arr || []){ const id = t.l1.slice(2, 7); if(seen.has(id)) continue; seen.add(id);
+    try{ list.push({name:t.name, id, cat, rec:sl.twoline2satrec(t.l1, t.l2)}) }catch(e){} } };
+  add((S.data.stations || []).slice(0, 12), "station");
+  for(const [k, , fk, cat] of SAT_GROUPS) if(on.includes(k)) add(S.data[fk], cat);
   S.sats = list; moveSats();
 }
 function satAt(rec, d){ const sl = window.satellite, pv = sl.propagate(rec, d); if(!pv || !pv.position) return null; const g = sl.eciToGeodetic(pv.position, sl.gstime(d));
   const v = pv.velocity ? Math.hypot(pv.velocity.x, pv.velocity.y, pv.velocity.z) : 0; return {lon:sl.degreesLong(g.longitude), lat:sl.degreesLat(g.latitude), alt:g.height, v} }
+function footprintGeo(lat, lon, altKm){
+  if(!altKm || altKm <= 0) return null;
+  const R = 6371, th = Math.acos(R / (R + altKm)), r = Math.PI / 180, la1 = lat * r, lo1 = lon * r, pts = [];
+  for(let i = 0; i <= 36; i++){ const br = i * 10 * r, la2 = Math.asin(Math.sin(la1) * Math.cos(th) + Math.cos(la1) * Math.sin(th) * Math.cos(br));
+    const lo2 = lo1 + Math.atan2(Math.sin(br) * Math.sin(th) * Math.cos(la1), Math.cos(th) - Math.sin(la1) * Math.sin(la2));
+    pts.push([((lo2 / r + 540) % 360) - 180, la2 / r]) }
+  return {type:"Feature", geometry:{type:"Polygon", coordinates:[pts]}, properties:{km:Math.round(th * R)}};
+}
 function moveSats(){
   if(!S || !S.map || !S.map.getSource("os-sat") || !window.satellite) return; const d = new Date(), f = [];
-  for(const s of S.sats){ const p = satAt(s.rec, d); if(!p || !isFinite(p.lon)) continue; s.p = p; f.push(pt(p, {id:s.id, name:s.name, iss:/ISS|ZARYA/.test(s.name) ? 1 : 0})) }
+  for(const s of S.sats){ const p = satAt(s.rec, d); if(!p || !isFinite(p.lon)) continue; s.p = p; f.push(pt(p, {id:s.id, name:s.name, cat:s.cat || "visual", iss:/ISS|ZARYA/.test(s.name) ? 1 : 0})) }
   S.map.getSource("os-sat").setData(fc(prefs.on.sat ? f : []));
-  if(S.sel && S.sel.k === "sat") paintCard();
+  if(S.sel && S.sel.k === "sat"){ const fp = S.sel.s.p ? footprintGeo(S.sel.s.p.lat, S.sel.s.p.lon, S.sel.s.p.alt) : null; setSrc("os-foot", fp ? [fp] : []); paintCard() }
 }
 function orbitOf(s){ const out = [], d0 = Date.now(); let seg = [];
   for(let m = -45; m <= 95; m += 1){ const p = satAt(s.rec, new Date(d0 + m * MIN)); if(!p) continue; if(seg.length && Math.abs(p.lon - seg[seg.length - 1][0]) > 180){ out.push(seg); seg = [] } seg.push([p.lon, p.lat]) }
@@ -344,7 +365,7 @@ function addImages(map){
 }
 function addLayers(map){
   const src = id => map.addSource(id, {type:"geojson", data:fc([])});
-  ["os-dn", "os-front", "os-sigmet", "os-zone", "os-jam", "os-fire", "os-quake", "os-gdacs", "os-eonet", "os-infra", "os-out", "os-aq", "os-place", "os-tv", "os-cam", "os-ship", "os-draw", "os-route", "os-trail", "os-orbit", "os-sat", "os-ac", "os-selp"].forEach(src);
+  ["os-dn", "os-front", "os-sigmet", "os-zone", "os-jam", "os-fire", "os-quake", "os-gdacs", "os-eonet", "os-infra", "os-out", "os-aq", "os-place", "os-tv", "os-cam", "os-ship", "os-draw", "os-route", "os-trail", "os-foot", "os-orbit", "os-sat", "os-emg", "os-ac", "os-selp"].forEach(src);
   map.addLayer({id:"os-dn-f", type:"fill", source:"os-dn", filter:["==", ["get", "k"], "night"], paint:{"fill-color":"#02030A", "fill-opacity":.38}});
   map.addLayer({id:"os-dn-l", type:"line", source:"os-dn", filter:["==", ["get", "k"], "term"], paint:{"line-color":"#D4AF37", "line-width":1.2, "line-opacity":.55, "line-dasharray":[3, 3]}});
   map.addLayer({id:"os-front-f", type:"fill", source:"os-front", filter:["==", ["geometry-type"], "Polygon"], paint:{"fill-color":"#FF3D3D", "fill-opacity":.16}});
@@ -378,9 +399,12 @@ function addLayers(map){
   map.addLayer({id:"os-draw-p", type:"circle", source:"os-draw", filter:["==", ["geometry-type"], "Point"], paint:{"circle-radius":4, "circle-color":"#D4AF37"}});
   map.addLayer({id:"os-route", type:"line", source:"os-route", paint:{"line-color":"#D4AF37", "line-width":1.6, "line-dasharray":[3, 3], "line-opacity":.75}});
   map.addLayer({id:"os-trail", type:"line", source:"os-trail", paint:{"line-color":"#00E5FF", "line-width":2, "line-dasharray":[2, 2], "line-opacity":.85}});
+  map.addLayer({id:"os-foot-f", type:"fill", source:"os-foot", paint:{"fill-color":"#00E676", "fill-opacity":.07}});
+  map.addLayer({id:"os-foot-l", type:"line", source:"os-foot", paint:{"line-color":"#00E676", "line-width":1, "line-dasharray":[3, 3], "line-opacity":.5}});
   map.addLayer({id:"os-orbit", type:"line", source:"os-orbit", paint:{"line-color":"#00E676", "line-width":1, "line-dasharray":[2, 3], "line-opacity":.7}});
-  map.addLayer({id:"os-sat", type:"circle", source:"os-sat", paint:{"circle-radius":["case", ["==", ["get", "iss"], 1], 5, 2.6], "circle-color":"#00E676", "circle-stroke-color":"#04040A", "circle-stroke-width":.8}});
+  map.addLayer({id:"os-sat", type:"circle", source:"os-sat", paint:{"circle-radius":["case", ["==", ["get", "iss"], 1], 5, ["==", ["get", "cat"], "military"], 3.4, 2.7], "circle-color":["match", ["get", "cat"], "station", "#00E676", "military", "#FF3D3D", "weather", "#00E5FF", "gnss", "#FFD700", "geo", "#B388FF", "#7CFC9A"], "circle-stroke-color":"#04040A", "circle-stroke-width":.8}});
   map.addLayer({id:"os-sat-l", type:"symbol", source:"os-sat", filter:["==", ["get", "iss"], 1], layout:{"text-field":["get", "name"], "text-size":10, "text-offset":[0, 1.2], "text-font":["Noto Sans Regular"]}, paint:{"text-color":"#00E676", "text-halo-color":"#04040A", "text-halo-width":1}});
+  map.addLayer({id:"os-emg", type:"circle", source:"os-emg", paint:{"circle-radius":12, "circle-color":"rgba(255,215,0,.18)", "circle-stroke-color":"#FFD700", "circle-stroke-width":1.8}});
   map.addLayer({id:"os-ac", type:"symbol", source:"os-ac", layout:{"icon-image":"os-plane", "icon-size":["interpolate", ["linear"], ["zoom"], 3, .5, 9, .9], "icon-rotate":["get", "trk"], "icon-rotation-alignment":"map", "icon-allow-overlap":true, "icon-ignore-placement":true},
     paint:{"icon-color":["case", ["==", ["get", "mil"], 1], "#FF3D3D", ["==", ["get", "emg"], 1], "#FFD700", "#00E5FF"], "icon-opacity":["case", ["==", ["get", "old"], 1], .35, .95]}});
   map.addLayer({id:"os-selp", type:"circle", source:"os-selp", paint:{"circle-radius":13, "circle-color":"transparent", "circle-stroke-color":"#D4AF37", "circle-stroke-width":1.5}});
@@ -438,6 +462,7 @@ function paintAircraft(tick){
   const f = prefs.acFilter || "all", list = f === "mil" ? all.filter(a => a.mil) : f === "emg" ? all.filter(a => /^7[567]00$/.test(a.sq || "")) : all;
   S.acShown = list.length;
   setSrc("os-ac", prefs.on.ac ? list.map(a => pt(a, {id:a.id, trk:a.trk || 0, mil:a.mil, emg:/^7[567]00$/.test(a.sq || "") ? 1 : 0, old:old ? 1 : 0})) : []);
+  setSrc("os-emg", prefs.on.ac ? list.filter(a => /^7[567]00$/.test(a.sq || "")).map(a => pt(a, {id:a.id})) : []);
   if(!tick){ buildJam(); setSrc("os-jam", prefs.on.jam ? (S.jam || []).map(j => pt(j, {id:j.id, pct:j.pct})) : []) }
   if(S.sel && S.sel.k === "ac"){ const n = all.find(a => a.id === S.sel.id) || S.sel; if(n !== S.sel) S.sel = Object.assign(S.sel, n);
     setSrc("os-selp", [pt(S.sel, {})]);
@@ -454,6 +479,7 @@ function paintRail(){
   S.el.querySelectorAll("[data-os-l]").forEach(b => { const k = b.dataset.osL, on = !!prefs.on[k]; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on));
     const em = b.querySelector("em"); if(c[k] != null && on){ em.hidden = false; em.textContent = short(c[k]) } else em.hidden = true });
   const bar = S.el.querySelector(".os-acbar"); if(bar){ bar.hidden = !prefs.on.ac; bar.querySelectorAll("[data-os-f]").forEach(b => b.classList.toggle("on", b.dataset.osF === (prefs.acFilter || "all"))) }
+  const sbar = S.el.querySelector(".os-satbar"); if(sbar){ sbar.hidden = !prefs.on.sat; sbar.querySelectorAll("[data-os-sg]").forEach(b => b.classList.toggle("on", (prefs.satGroups || ["vis"]).includes(b.dataset.osSg))) }
 }
 function paintPills(){ S.el.querySelectorAll("[data-os-p]").forEach(b => b.classList.toggle("on", b.dataset.osP === prefs.proj)); S.el.querySelectorAll("[data-os-v]").forEach(b => b.classList.toggle("on", b.dataset.osV === prefs.look)) }
 function kpNow(){ const k = S.data.kp; if(!Array.isArray(k) || !k.length) return null; const l = k[k.length - 1]; return l.kp_index != null ? l.kp_index : l.estimated_kp }
@@ -497,6 +523,8 @@ function select(o){
   S.sel = o; S.follow = false;
   setSrc("os-selp", o && o.lon != null ? [pt(o, {})] : o && o.k === "sat" && o.s.p ? [pt(o.s.p, {})] : []);
   setSrc("os-orbit", o && o.k === "sat" ? [orbitOf(o.s)] : []);
+  const fp = o && o.k === "sat" && o.s.p ? footprintGeo(o.s.p.lat, o.s.p.lon, o.s.p.alt) : null;
+  setSrc("os-foot", fp ? [fp] : []);
   setSrc("os-route", o && o.k === "ac" && o.arc ? [{type:"Feature", geometry:{type:"LineString", coordinates:o.arc}, properties:{}}] : []);
   const tr = o && o.k === "ac" && S.trails && S.trails.get(o.id);
   setSrc("os-trail", tr && tr.length > 1 ? [{type:"Feature", geometry:{type:"LineString", coordinates:[...tr, [o.lon, o.lat]]}, properties:{}}] : []);
@@ -525,9 +553,9 @@ function paintCard(){
     sub = [o.type, o.reg, o.mil ? "MILITARY" : "CIVIL", o.jam ? "GNSS DEGRADED" : "", S.acSrc && !o.mil ? "VIA " + S.acSrc.toUpperCase() : ""].filter(Boolean).join(" · ");
     grid = [["ALT", o.alt == null ? "—" : o.alt >= 10000 ? "FL" + Math.round(o.alt / 100) : Math.round(o.alt) + "ft"], ["GS", o.gs == null ? "—" : Math.round(o.gs) + "kt"], ["HDG", String(Math.round(o.trk || 0)).padStart(3, "0") + "°"], ["SQK", o.sq || "—"]];
     acts = `<button data-os="follow"${S.follow ? ' class="on"' : ""}>${S.follow ? "TRACKING" : "TRACK"}</button><span>${o.owner ? esc(o.owner) : Date.now() - S.acAt > 2 * MIN ? "SEEN " + ago(S.acAt) + " AGO" : "LIVE"}</span>` }
-  else if(o.k === "sat"){ const p = o.s.p || {}; ico = "sat"; head = `NORAD ${o.s.id} · ${p.lat != null ? ll(p.lat, p.lon) : ""}`; title = o.s.name; sub = "SATELLITE · ORBIT FROM SAVED DATA";
+  else if(o.k === "sat"){ const p = o.s.p || {}, fp = p.alt ? Math.round(Math.acos(6371 / (6371 + p.alt)) * 6371) : 0; ico = "sat"; head = `NORAD ${o.s.id} · ${String(o.s.cat || "SAT").toUpperCase()} · ${p.lat != null ? ll(p.lat, p.lon) : ""}`; title = o.s.name; sub = `ORBIT FROM SAVED DATA${fp ? " · HORIZON " + fp + " KM" : ""}`;
     grid = [["ALT", p.alt ? Math.round(p.alt) + "km" : "—"], ["VEL", p.v ? p.v.toFixed(1) + "km/s" : "—"], ["LAT", p.lat != null ? p.lat.toFixed(1) : "—"], ["LON", p.lon != null ? p.lon.toFixed(1) : "—"]];
-    acts = `<span>DASHED LINE: NEXT 95 MIN</span>` }
+    acts = `<span>DASHED: 95 MIN ORBIT &amp; FOOTPRINT</span>` }
   else if(o.k === "sigmet"){ ico = "sigmet"; head = `SIGMET · ${o.fir} · ${ll(o.lat, o.lon)}`; title = `${o.hazard || "HAZARD"}${o.qual ? " · " + o.qual : ""}`; sub = "AviationWeather.gov";
     const fl = v => v == null ? "SFC" : v === 0 ? "SFC" : "FL" + Math.round(v / 100);
     grid = [["BASE", fl(o.base)], ["TOP", o.top ? "FL" + Math.round(o.top / 100) : "—"], ["MOV", o.dir ? `${o.dir} ${o.spd || ""}kt` : "—"], ["UNTIL", o.to ? zulu(o.to).slice(0, 5) + "Z" : "—"]];
@@ -615,7 +643,7 @@ function goTo(o){ if(!o) return; panel(null); const p = o.k === "sat" ? o.s.p : 
 
 /* ---------- recon: passive lookups through my relay; offline they wait and run when signal returns ---------- */
 const TOOLS = [["dns", "DNS", "example.com"], ["whois", "WHOIS", "example.com or 8.8.8.8"], ["ssl", "SSL", "example.com"], ["ip", "IP", "8.8.8.8"], ["cve", "CVE", "CVE-2024-3400 or keyword"],
-  ["threat", "THREATS", "IP to check"], ["sdn", "SANCTIONS", "person, company, vessel"], ["wallet", "WALLET", "BTC or ETH address"]];
+  ["wx", "METAR/TAF", "VABB VIDP VOBL"], ["threat", "THREATS", "IP to check"], ["sdn", "SANCTIONS", "person, company, vessel"], ["wallet", "WALLET", "BTC or ETH address"]];
 const QKEY = "pt.osint.queue", RKEY = "pt.osint.done";
 const lsGet = (k, d) => { try{ return JSON.parse(localStorage.getItem(k) || "null") || d }catch(e){ return d } };
 const lsSet = (k, v) => { try{ localStorage.setItem(k, JSON.stringify(v)) }catch(e){} };
@@ -650,6 +678,8 @@ async function recon(t, v){
       const kev = (await getFeed("kev")).data, kv = new Set(((kev || {}).vulnerabilities || []).map(x => x.cveID));
       return (j.vulnerabilities || []).slice(0, 15).map(({cve:c}) => { const m = (c.metrics || {}), s = (m.cvssMetricV31 || m.cvssMetricV30 || m.cvssMetricV2 || [])[0];
         return `${c.id}${kv.has(c.id) ? "  [EXPLOITED: CISA KEV]" : ""}${s ? "  CVSS " + s.cvssData.baseScore : ""}\n  ${((c.descriptions || [])[0] || {}).value || ""}`.slice(0, 400) }).join("\n\n") || "Nothing found" }
+    if(t === "wx"){ const j = await rj(`/wx?ids=${encodeURIComponent(v)}`);
+      return [j.metar ? "METAR:\n" + j.metar : "No METAR", j.taf ? "\nTAF:\n" + j.taf : ""].filter(Boolean).join("\n") }
     if(t === "threat"){ const r = await getFeed("feodo"); if(!r.data) return "Threat list not downloaded yet (needs signal once)"; const hit = r.data.filter(x => x.ip_address === v);
       return hit.length ? hit.map(x => `LISTED: ${x.ip_address}:${x.port} ${x.malware} (${x.status}), first seen ${x.first_seen}, ${x.country || ""}`).join("\n") : `${v} is not on the Feodo botnet list (${r.data.length} entries, updated ${ago(r.at)} ago)` }
     if(t === "sdn"){ const r = await getFeed("sdn"); if(!r.data) return "Sanctions list not downloaded yet (needs signal once, about a few MB)"; const q = v.toLowerCase(), L = r.data.split("\n"), out = [];
@@ -732,6 +762,10 @@ function onClick(e){
     if(L === "rain"){ if(prefs.on.rain) addRain(); else if(S.map && S.map.getLayer("os-rain")){ S.map.removeLayer("os-rain"); S.map.removeSource("os-rain") } }
     paintData(); paintAircraft(); moveSats(); if(L === "ac" && prefs.on.ac) loadAircraft(); return }
   if(b.dataset.osF){ prefs.acFilter = b.dataset.osF; savePrefs(); paintAircraft(); return }
+  if(b.dataset.osSg){ const g = b.dataset.osSg, cur = new Set(prefs.satGroups || ["vis"]); if(cur.has(g)) cur.delete(g); else cur.add(g);
+    prefs.satGroups = [...cur]; savePrefs(); paintRail();
+    const ent = SAT_GROUPS.find(x => x[0] === g); if(ent && cur.has(g) && !S.data[ent[2]]){ toast("Loading " + ent[1] + " satellites…"); getFeed(ent[2], false).then(r => { if(!S) return; S.data[ent[2]] = P.tle(r.data); buildSats(); paintRail(); paintStatus() }) }
+    else { buildSats(); paintRail(); paintStatus() } return }
   if(b.dataset.osPiv){ const [t, v] = b.dataset.osPiv.split("|"); rtool = t; showRecon(); const i = S.el.querySelector(".os-rq input"); if(i){ i.value = v; runRecon() } return }
   if(b.dataset.osQ){ const i = S.el.querySelector(".os-rq input"); if(i){ i.value = b.dataset.osQ; askAI() } return }
   if(b.dataset.osP){ prefs.proj = b.dataset.osP; savePrefs(); paintPills(); if(S.map) S.map.setProjection({type:prefs.proj}); return }
