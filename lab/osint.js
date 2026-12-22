@@ -114,7 +114,7 @@ export async function openOsint(){
   document.addEventListener("keydown", onKey);
   tickClock(); S.timers.push(setInterval(tickClock, 1000));
   paintRail(); paintPills();
-  await loadAll(false);
+  loadAll(false);
   try{ await startMap() }catch(e){ toast("Map could not start: " + (e.message || e)) }
   S && S.timers.push(setInterval(() => loadAll(false), MIN), setInterval(loadAircraft, 20000), setInterval(deadReckon, 1000), setInterval(trackPoll, 5000), setInterval(moveSats, 2000), setInterval(loadShips, 90000), setInterval(paintDayNight, 60000));
   addEventListener("online", onOnline); addEventListener("offline", paintStatus);
@@ -129,23 +129,33 @@ export function closeOsint(){
 }
 
 /* ---------- data into the screen ---------- */
+let ptT = 0;
+function schedulePaint(){
+  if(!S) return; clearTimeout(ptT);
+  ptT = setTimeout(() => { if(!S) return; buildPlaces(); buildSats(); paintData(); paintAircraft(); paintStatus(); paintTicker() }, 80);
+}
+async function loadMil(){
+  if(!S) return;
+  if(!S.mil.length){ try{ const h = await (await caches.open(OC)).match(RELAY + "/mil-last"); if(h){ const o = await h.json(); if(S && !S.mil.length){ S.mil = o.m || []; S.milAt = o.at || 0; paintAircraft() } } }catch(e){} }
+  if(navigator.onLine === false || (S.milAt && Date.now() - S.milAt <= MIN)) return;
+  for(const u of ["https://api.adsb.lol/v2/mil", "https://api.airplanes.live/v2/mil", "https://opendata.adsb.fi/api/v2/mil"]){
+    try{ const r = await fetch(u, {signal:AbortSignal.timeout(7000)}); if(!r.ok) continue; const m = P.mil(await r.json());
+      if(m.length && S){ S.mil = m; S.milAt = Date.now(); try{ (await caches.open(OC)).put(RELAY + "/mil-last", new Response(JSON.stringify({m, at:S.milAt}))) }catch(e){} paintAircraft(); break } }catch(e){} }
+}
 async function loadAll(force){
   if(!S) return;
+  if(!S.static){ fetch(new URL("./osintdata.json?b=149", import.meta.url)).then(r => r.json()).then(d => { if(S){ S.static = d; schedulePaint() } }).catch(() => { if(S) S.static = S.static || {zones:[], news:[]} });
+    fetch(new URL("./gazetteer.json?b=149", import.meta.url)).then(r => r.json()).then(g => { if(S){ S.gaz = g; schedulePaint() } }).catch(() => { if(S) S.gaz = S.gaz || [] }) }
   const ks = ["quakes", "disasters", "events", "fires", "kp", "flares", "alerts", "tle", "stations"];
   for(const [k, , fk] of SAT_GROUPS) if((prefs.satGroups || ["vis"]).includes(k) && !ks.includes(fk)) ks.push(fk);
   if(prefs.on.rain) ks.push("rain");
   if(prefs.on.sigmet) ks.push("sigmet");
   if(prefs.on.news) ks.push("news", "gdelt"); if(prefs.on.net) ks.push("outages"); if(prefs.on.conf) ks.push("front");
+  loadMil();
+  if(prefs.on.aq) loadAQ();
   await Promise.all(ks.map(async k => { const r = await getFeed(k, force); if(!S) return; S.at[k] = r.at; S.live = S.live || {}; S.live[k] = r.live;
-    if(k === "tle" || k === "stations" || k.startsWith("sat_")){ S.data[k] = P.tle(r.data) } else if(P[k]) S.data[k] = P[k](r.data); else S.data[k] = r.data }));
-  if(!S) return;
-  S.mil = S.data.mil || [];
-  if(navigator.onLine !== false && (!S.milAt || Date.now() - S.milAt > MIN)) for(const u of ["https://api.adsb.lol/v2/mil", "https://api.airplanes.live/v2/mil", "https://opendata.adsb.fi/api/v2/mil"]){
-    try{ const r = await fetch(u, {signal:AbortSignal.timeout(9000)}); if(!r.ok) continue; const m = P.mil(await r.json()); if(m.length && S){ S.mil = m; S.milAt = Date.now(); break } }catch(e){} }
-  if(!S.static){ try{ const [d, g] = await Promise.all([fetch(new URL("./osintdata.json?b=149", import.meta.url)).then(r => r.json()), fetch(new URL("./gazetteer.json?b=149", import.meta.url)).then(r => r.json())]); if(!S) return; S.static = d; S.gaz = g }catch(e){ S.static = {zones:[], news:[]}; S.gaz = [] } }
-  buildPlaces(); if(prefs.on.aq) loadAQ();
-  buildSats(); paintData(); paintStatus(); paintTicker();
-  if(!S.acAt) loadAircraft();
+    if(k === "tle" || k === "stations" || k.startsWith("sat_")){ S.data[k] = P.tle(r.data) } else if(P[k]) S.data[k] = P[k](r.data); else S.data[k] = r.data;
+    schedulePaint() }));
 }
 async function loadAircraft(){
   if(!S || !S.map || !prefs.on.ac) return;
