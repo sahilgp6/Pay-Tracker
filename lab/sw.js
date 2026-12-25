@@ -3,7 +3,7 @@
 // there is no signal, so the lab and its briefing map open in the air. Map tiles are saved separately by the map
 // itself. Your data is never cached here: it lives in the browser's local storage on your device.
 
-const BUILD = 149;                                    // set by tools/lab-offline.py from lab.js, so every build installs afresh
+const BUILD = 150;                                    // set by tools/lab-offline.py from lab.js, so every build installs afresh
 // One cache, updated in place. A new build overwrites each file as it downloads; a file that cannot be fetched or saved
 // (no signal, or the phone short of space) keeps its earlier copy, so a half-finished update never leaves holes.
 // (Builds up to 148 used a fresh cache per build and threw the old one away, which on a full phone lost files offline.)

@@ -308,7 +308,7 @@ footer{font-size:11.5px;color:var(--muted);display:flex;justify-content:space-be
 <script>/* intro on a fresh open: cover the page until it starts, so the app does not flash first; give up after 3 s if it cannot load */
 try{ if(localStorage.getItem("crewpaylog.lab.intro")!=="off" && !/[?&]nointro/.test(location.search)){ document.documentElement.classList.add("pti-wait"); setTimeout(()=>document.documentElement.classList.remove("pti-wait"),3000) } }catch(e){}</script>
 <style>html.pti-wait::after{content:"";position:fixed;inset:0;z-index:2147482000;background:#f5f2ea}@media (prefers-color-scheme:dark){html.pti-wait::after{background:#10141b}}</style>
-<link rel="stylesheet" href="lab.css?b=149">
+<link rel="stylesheet" href="lab.css?b=150">
 <script src="intro.js?b=149" defer></script>
 <script src="vendor/gsap/gsap.min.js" defer></script>
 <script src="vendor/gsap/MotionPathPlugin.min.js" defer></script>
@@ -316,8 +316,8 @@ try{ if(localStorage.getItem("crewpaylog.lab.intro")!=="off" && !/[?&]nointro/.t
 <script src="vendor/lenis/lenis.min.js" defer></script>
 <script src="mapdata.js?b=149"></script>
 <script src="motion.js?b=149" defer></script>
-<script src="lab.js?b=149"></script>
-<script type="module" src="field.js?b=149"></script>
+<script src="lab.js?b=150"></script>
+<script type="module" src="field.js?b=150"></script>
 </head>
 <body>
 <div class="wrap">
@@ -427,10 +427,22 @@ function findCountry(q){
 function dayFrac(remH){ if(remH<=0) return 0; if(remH<=6) return .3; if(remH<=12) return .7; return 1 }
 
 /* ---------- State ---------- */
+const LEASE_CAPS = {
+  jfo:{ex:0,fuel:0,drv:0},
+  fo:{ex:2000000,fuel:15000,drv:20000},
+  sfo:{ex:3500000,fuel:20000,drv:20000},
+  cdr:{ex:5000000,fuel:20000,drv:25000},
+  scdr:{ex:6000000,fuel:25000,drv:30000}
+};
+const DEFAULT_CAR_LEASE = ()=>({
+  enabled:false, startYm:"", rental:0, fmsc:0, fuel:0, driver:0,
+  largeEngine:false, driverPerk:true, perkOverride:0
+});
 const DEFAULT_PROFILE = ()=>({
   name:"", rank:"fo", fleet:"B737", base:"BOM",
   fixed:{cur:{},rev:{}},
-  regime:"new", oldDeductions:0, layoverExempt:false, fleetAvg:40
+  regime:"new", oldDeductions:0, layoverExempt:false, fleetAvg:40,
+  carLease:DEFAULT_CAR_LEASE()
 });
 let profile = DEFAULT_PROFILE();
 let months = {};          // ym -> {sectors:[], dom:[], intl:[]}
@@ -457,7 +469,32 @@ function normProfile(p){ const d=DEFAULT_PROFILE(); p=p||{};
   const compNames=(p.compNames&&typeof p.compNames==="object")?{...p.compNames}:{}, compHidden=Array.isArray(p.compHidden)?p.compHidden.filter(k=>COMP.some(c=>c[0]===k)):[];
   const cleanMap=o=>{ const r={}; if(o&&typeof o==="object") for(const k in o) if(/^[A-Z]{3}-[A-Z]{3}$/.test(k) && +o[k]>0) r[k]=Math.round(+o[k]*100)/100; return r };
   const fbLists=Array.isArray(p.fbLists)?p.fbLists.filter(l=>l&&/^\d{4}-\d\d-\d\d$/.test(l.eff||"")).map(l=>({id:String(l.id||uid()), eff:l.eff, name:String(l.name||""), dom:cleanMap(l.dom), intl:cleanMap(l.intl), loaded:String(l.loaded||"")})):[];
-  return {...d,...p, extra, compNames, compHidden, fbLists, fixed:{cur:{...(p.fixed&&p.fixed.cur||{})},rev:{...(p.fixed&&p.fixed.rev||{})}}} }
+  const clRaw = (p.carLease&&typeof p.carLease==="object") ? p.carLease : {};
+  const carLease = {
+    enabled: !!clRaw.enabled,
+    startYm: /^\d{4}-\d\d$/.test(clRaw.startYm||"") ? clRaw.startYm : "",
+    rental: Math.max(0, +clRaw.rental||0),
+    fmsc: Math.max(0, +clRaw.fmsc||0),
+    fuel: Math.max(0, +clRaw.fuel||0),
+    driver: Math.max(0, +clRaw.driver||0),
+    largeEngine: !!clRaw.largeEngine,
+    driverPerk: clRaw.driverPerk!==false,
+    perkOverride: Math.max(0, +clRaw.perkOverride||0)
+  };
+  return {...d,...p, extra, compNames, compHidden, fbLists, carLease, fixed:{cur:{...(p.fixed&&p.fixed.cur||{})},rev:{...(p.fixed&&p.fixed.rev||{})}}} }
+
+// Car Lease (FBP) helper: Rule 15 (Income-tax Rules, 2026) perquisite valuation
+function leaseFor(ym){
+  const cl = (profile.carLease&&typeof profile.carLease==="object") ? profile.carLease : DEFAULT_CAR_LEASE();
+  const on = !!(cl.enabled && (!cl.startYm || !ym || ym >= cl.startYm));
+  if(!on) return {on:false, enabled:!!cl.enabled, rental:0, fmsc:0, carCost:0, fuel:0, driver:0, reimb:0, fbp:0, perk:0, autoPerk:0, override:false};
+  const rental=Math.max(0,+cl.rental||0), fmsc=Math.max(0,+cl.fmsc||0), fuel=Math.max(0,+cl.fuel||0), driver=Math.max(0,+cl.driver||0);
+  const carCost=rental+fmsc, reimb=fuel+driver, fbp=carCost+reimb;
+  const autoPerk=(carCost>0?(cl.largeEngine?7000:5000):0)+(driver>0&&cl.driverPerk!==false?3000:0);
+  const override=+cl.perkOverride>0;
+  const perk=fbp>0?(override?+cl.perkOverride:autoPerk):0;
+  return {on:true, enabled:true, rental, fmsc, carCost, fuel, driver, reimb, fbp, perk, autoPerk, override, startYm:cl.startYm||""};
+}
 
 // Built-in components can be renamed or removed in Setup; removed ones keep their amount but count for nothing
 const compLabel = (k,l)=>((profile.compNames||{})[k]||"").trim() || l;
@@ -539,14 +576,22 @@ function calc(ym, st){
   const intlUSD = intlRows.reduce((a,x)=>a+x.amt,0);   // tax-exempt, outside CTC and gross
   const gross = fixedCash + addFly + sod + dom;
   const exempt = profile.layoverExempt ? dom : 0;
-  const annual = (gross-exempt)*12;
+  const lease = leaseFor(ym);
+  const annNoLease = (gross-exempt)*12;
   const isFeb = ym.endsWith("-02"), pt = isFeb?300:200;
-  const taxN = taxNew(annual-75000), taxO = taxOld(annual-50000-2500-(+profile.oldDeductions||0));
+  const oldDed = +profile.oldDeductions||0;
+  const taxN0 = taxNew(annNoLease-75000), taxO0 = taxOld(annNoLease-50000-2500-oldDed);
+  const annual = (lease.on && lease.fbp>0) ? Math.max(0, (gross-exempt-lease.fbp+lease.perk)*12) : annNoLease;
+  const taxN = (lease.on && lease.fbp>0) ? taxNew(annual-75000) : taxN0;
+  const taxO = (lease.on && lease.fbp>0) ? taxOld(annual-50000-2500-oldDed) : taxO0;
   const annTax = profile.regime==="old" ? taxO : taxN;
+  const annTaxSaved = (profile.regime==="old" ? taxO0 : taxN0) - annTax;
   const tds = annTax/12, pfEe = mon("basic")*.12;
-  const net = gross - tds - pfEe - pt;
+  const bankNet = gross - lease.fbp - tds - pfEe - pt;
+  const net = bankNet + lease.reimb;
+  const leasePool = mon("other") + mon("gfa");
   return {st, rank, r, fixedLines, fixedCash, opMin, dhMin, H, addLines, addFly, sodRate, sod, domRate, domNights, dom,
-    intlRows, intlUSD, trainDays, trainPerDay, trainHrs, trainPay, fleetAvg, totMin, gross, annual, taxN, taxO, tds, pfEe, pt, net, p1,
+    intlRows, intlUSD, trainDays, trainPerDay, trainHrs, trainPay, fleetAvg, totMin, gross, annual, taxN, taxO, taxN0, taxO0, annTaxSaved, tds, pfEe, pt, bankNet, net, p1, lease, leasePool,
     hasFixed: fixedCash>0, ctc: COMP.reduce((a,[k])=>a+(compOn(k)?(+fx[k]||0):0),0) + extra.reduce((a,x)=>a+(+x.amt||0),0)};
 }
 
@@ -3477,12 +3522,21 @@ function slip(k){
   earn += L("Domestic layover", inr(k.dom), `${k.domNights} × ${inr(k.domRate)}`);
 
   earn += `<div class="line tot"><span>Gross</span><span class="v">${inr(k.gross)}</span></div>`;
-  let ded = L("Income tax (TDS)", inr(k.tds), `${profile.regime==="old"?"Old":"New"} regime, this month annualised`);
+  const cl = k.lease && k.lease.on && k.lease.fbp>0 ? k.lease : null;
+  let ded = "";
+  if(cl){
+    if(cl.rental>0) ded += L("Car lease rental (VLC)", inr(cl.rental), "Pre-tax FBP");
+    if(cl.fmsc>0) ded += L("Fleet mgmt (FMSC)", inr(cl.fmsc), "Pre-tax FBP");
+    if(cl.reimb>0) ded += L("Fuel & driver FBP", inr(cl.reimb), "Held back; claimed via bills");
+  }
+  ded += L("Income tax (TDS)", inr(k.tds), `${profile.regime==="old"?"Old":"New"} regime, this month annualised${cl?` · incl. ${inr(cl.perk)}/mo perk`:""}`);
   ded += L("Employee PF", inr(k.pfEe), "12% of "+esc(compLabel("basic","Basic")));
   ded += L("Professional tax", inr(k.pt), "Maharashtra");
-  ded += `<div class="line tot"><span>Deductions</span><span class="v">${inr(k.tds+k.pfEe+k.pt)}</span></div>`;
+  const dedTot = k.tds+k.pfEe+k.pt+(cl?cl.fbp:0);
+  ded += `<div class="line tot"><span>Deductions</span><span class="v">${inr(dedTot)}</span></div>`;
+  const clExtra = cl&&cl.reimb>0 ? `<span class="extra">Salary credit ${inr(k.bankNet)} + ${inr(cl.reimb)} fuel/driver reimbursement</span>` : "";
   return `<div class="slip"><div><h3>Earnings</h3>${earn}</div><div><h3>Deductions</h3>${ded}</div>
-    <div class="netbar"><span>Estimated take-home</span><b class="num">${inr(k.net)}</b>${k.intlUSD?`<span class="extra">Plus ${usd(k.intlUSD)} international layover allowance, tax-exempt and paid separately</span>`:""}</div></div>`;
+    <div class="netbar"><span>Estimated take-home</span><b class="num">${inr(k.net)}</b>${clExtra}${k.intlUSD?`<span class="extra">Plus ${usd(k.intlUSD)} international layover allowance, tax-exempt and paid separately</span>`:""}</div></div>`;
 }
 
 function payslipCard(k){
@@ -3540,6 +3594,7 @@ function viewPay(){
         <div>New regime${profile.regime==="new"?" (selected)":""}</div><div class="v">${inr(k.taxN)}</div><div class="v">${inr(k.taxN/12)}</div>
         <div>Old regime${profile.regime==="old"?" (selected)":""}</div><div class="v">${inr(k.taxO)}</div><div class="v">${inr(k.taxO/12)}</div>
       </div>
+      ${k.lease&&k.lease.on&&k.lease.fbp>0?`<p class="note">Car lease saves ${inr(k.annTaxSaved)} a year (${inr(k.annTaxSaved/12)} a month) under the ${profile.regime==="old"?"old":"new"} regime. <button class="refbtn" type="button" data-ref="help|cltax" aria-label="Show more">🔽</button></p><p class="note refx" data-refof="help|cltax">Compares tax with ${inr(k.lease.fbp)}/mo FBP deducted and ${inr(k.lease.perk)}/mo added back under Rule 15 (Income-tax Rules, 2026) against no car lease. Perquisite applies under both regimes.</p>`:""}
       <p class="note">Old regime uses your Setup deductions. <button class="refbtn" type="button" data-ref="help|oldreg" aria-label="Show more">🔽</button></p><p class="note refx" data-refof="help|oldreg">The old-regime figure uses the ${inr(profile.oldDeductions)} of deductions entered in Setup (HRA exemption, 80C, 80D, home-loan interest and so on). The revised HRA of 75% of ${esc(compLabel("basic","Basic"))} only lowers tax under the old regime. Confirm the final choice with your CA.</p>
     </section>`;
 }
@@ -3660,6 +3715,70 @@ function fbCard(){
   </section>`;
 }
 
+function leaseSetupCard(){
+  const cl = (profile.carLease&&typeof profile.carLease==="object") ? profile.carLease : DEFAULT_CAR_LEASE();
+  const rank = profile.rank in LEASE_CAPS ? profile.rank : "fo";
+  const cap = LEASE_CAPS[rank], rLabel = (RANKS[rank]&&RANKS[rank].label)||"Rank";
+  const k = calc(cur), pool = k.leasePool||0;
+  const rental=+cl.rental||0, fmsc=+cl.fmsc||0, fuel=+cl.fuel||0, driver=+cl.driver||0;
+  const fbp = rental+fmsc+fuel+driver;
+  const autoPerk = (rental+fmsc>0?(cl.largeEngine?7000:5000):0)+(driver>0&&cl.driverPerk!==false?3000:0);
+  const perk = fbp>0 ? (+cl.perkOverride>0 ? +cl.perkOverride : autoPerk) : 0;
+  const fmt = v=>v?Number(v).toLocaleString("en-IN",{maximumFractionDigits:2}):"";
+  const warnings = [];
+  if(cl.enabled && fbp>0 && pool>0 && fbp>pool) warnings.push(`Total FBP (${inr(fbp)}) exceeds Other + GFA (${inr(pool)}) by ${inr(fbp-pool)}/mo.`);
+  if(cl.enabled && cap.fuel>0 && fuel>cap.fuel) warnings.push(`Fuel (${inr(fuel)}) is above ${rLabel} cap (${inr(cap.fuel)}/mo).`);
+  if(cl.enabled && cap.drv>0 && driver>cap.drv) warnings.push(`Driver (${inr(driver)}) is above ${rLabel} cap (${inr(cap.drv)}/mo).`);
+  if(cl.enabled && !cap.ex && fbp>0) warnings.push(`${rLabel} is below the policy's E2 (First Officer) eligibility.`);
+  const status = !cl.enabled ? "" : (fbp<=0 ? `<div class="verdict info">Enter your monthly lease, FMSC, fuel or driver amounts to include FBP tax savings.</div>`
+    : warnings.length ? warnings.map(w=>`<div class="verdict warn">${esc(w)}</div>`).join("")
+    : `<div class="verdict ok">FBP ${inr(fbp)}/mo · Rule 15 perk ${inr(perk)}/mo${pool>0?` · Headroom ${inr(pool-fbp)}/mo`:""}</div>`);
+  return `<section class="card">
+    <h2>Car lease (FBP)</h2>
+    <div class="cl-row">
+      <label for="cl-enabled">Use car lease in pay &amp; tax<span class="rtime">${cl.enabled?"On · deducted pre-tax with Rule 15 perquisite":"Off · no change to existing pay or tax"}</span></label>
+      <input type="checkbox" switch class="cl-sw" id="cl-enabled" data-cl="enabled"${cl.enabled?" checked":""}>
+    </div>
+    ${cl.enabled?`<div class="cl-body">
+      <div class="grid2">
+        <label class="f">Effective from<span class="cl-note">(optional)</span><input class="in" type="month" id="cl-startYm" data-cl="startYm" value="${esc(cl.startYm||"")}"></label>
+        <label class="f">Lease rental / mo (₹)<span class="cl-note">VLC</span><input class="in n" id="cl-rental" data-cl="rental" data-num="1" value="${fmt(rental)}" placeholder="0" inputmode="decimal"></label>
+        <label class="f">Fleet mgmt / mo (₹)<span class="cl-note">FMSC</span><input class="in n" id="cl-fmsc" data-cl="fmsc" data-num="1" value="${fmt(fmsc)}" placeholder="0" inputmode="decimal"></label>
+        <label class="f">Fuel claim / mo (₹)${cap.fuel?`<span class="cl-note">max ${inr(cap.fuel)}</span>`:""}<input class="in n" id="cl-fuel" data-cl="fuel" data-num="1" value="${fmt(fuel)}" placeholder="0" inputmode="numeric"></label>
+        <label class="f">Driver claim / mo (₹)${cap.drv?`<span class="cl-note">max ${inr(cap.drv)}</span>`:""}<input class="in n" id="cl-driver" data-cl="driver" data-num="1" value="${fmt(driver)}" placeholder="0" inputmode="numeric"></label>
+        <label class="f">Perquisite override / mo (₹)<span class="cl-note">0 = auto</span><input class="in n" id="cl-perkOverride" data-cl="perkOverride" data-num="1" value="${fmt(+cl.perkOverride||0)}" placeholder="${fmt(autoPerk)||"0"}" inputmode="numeric"></label>
+      </div>
+      <div class="f">Engine size (Rule 15 car perquisite)
+        <div class="cl-seg" role="group" aria-label="Engine size for Rule 15 perquisite">
+          <button type="button" class="cl-segb${!cl.largeEngine?" on":""}" data-cleng="0" aria-pressed="${!cl.largeEngine}">≤ 1.6L / EV · ₹5,000/mo</button>
+          <button type="button" class="cl-segb${cl.largeEngine?" on":""}" data-cleng="1" aria-pressed="${!!cl.largeEngine}">&gt; 1.6L · ₹7,000/mo</button>
+        </div>
+      </div>
+      <div class="cl-row">
+        <label for="cl-driverPerk">Chauffeur perquisite (+₹3,000/mo)<span class="rtime">Applied automatically when Driver claim is above ₹0</span></label>
+        <input type="checkbox" switch class="cl-sw" id="cl-driverPerk" data-cl="driverPerk"${cl.driverPerk!==false?" checked":""}>
+      </div>
+      ${status}
+    </div>`:""}
+    <p class="note">Rule 15 (IT Rules, 2026) &amp; FBP rules. <button class="refbtn" type="button" data-ref="help|carlease" aria-label="Show more">🔽</button></p><p class="note refx" data-refof="help|carlease">Lease rental, FMSC, fuel and driver salary are deducted from Other Allowance + Guaranteed Flying Allowance before tax, and the Rule 15 perquisite is added back under both New and Old regimes. Leave "Effective from" blank to apply to every month, or pick a month so earlier months stay untouched. Fuel and driver claims require actual bills by the 15th of each month.${cap.ex?` ${esc(rLabel)} max ex-showroom entitlement: ${inr(cap.ex)}.`:""}</p>
+  </section>`;
+}
+function leaseChange(el){
+  const f=el.dataset.cl; if(!f) return false;
+  const cl={...DEFAULT_CAR_LEASE(), ...(profile.carLease||{})};
+  if(el.type==="checkbox") cl[f]=!!el.checked;
+  else if(el.dataset.num) cl[f]=Math.max(0, parseFloat(String(el.value).replace(/,/g,""))||0);
+  else if(f==="startYm") cl.startYm=/^\d{4}-\d\d$/.test(el.value||"")?el.value:"";
+  else cl[f]=el.value;
+  profile.carLease=cl; queueProfile(); render(); return true;
+}
+function leaseClick(t){
+  if(t.dataset.cleng==null) return false;
+  const cl={...DEFAULT_CAR_LEASE(), ...(profile.carLease||{})};
+  cl.largeEngine = t.dataset.cleng==="1";
+  profile.carLease=cl; queueProfile(); render(); return true;
+}
+
 function viewSetup(){
   const fxRows = COMP.filter(([k])=>compOn(k)).map(([k,l,cash])=>`<tr class="exrow"><td><div class="exname"><input class="in" id="cn-${k}" data-cn="${k}" data-def="${esc(l)}" value="${esc(compLabel(k,l))}" placeholder="${esc(l)}" aria-label="Name for ${esc(l)}" autocomplete="off">${cash?"":'<span><span class="chip">CTC only</span></span>'}</div></td>
     ${["rev"].map(st=>`<td><div class="examt"><input class="in n" id="fx-${st}-${k}" data-fx="${st}" data-k="${k}" value="${profile.fixed[st][k]?Number(profile.fixed[st][k]).toLocaleString("en-IN"):""}" placeholder="0" inputmode="numeric"><button class="del" data-cdel="${k}" aria-label="Remove ${esc(compLabel(k,l))}">×<span class="dl"> Remove</span></button></div></td>`).join("")}</tr>`).join("");
@@ -3693,6 +3812,7 @@ function viewSetup(){
       <label class="f">Domestic layover allowance<select id="p-layoverExempt" data-p="layoverExempt"><option value="0"${!profile.layoverExempt?" selected":""}>Taxed with salary</option><option value="1"${profile.layoverExempt?" selected":""}>Tax-exempt</option></select></label>
     </div>
   </section>
+  ${leaseSetupCard()}
   ${fbCard()}
   ${pasteHistCard()}
   ${islSetupCard()}
@@ -4208,6 +4328,7 @@ document.addEventListener("click", e=>{
   const t=e.target.closest("button,[role=button],[role=tab]"); if(!t) return;
   if(qualsClick(t)) return;
   if(islClick(t)) return;
+  if(leaseClick(t)) return;
   if(t.dataset.ymbar){ cur=t.dataset.ymbar; tab="month"; render(); return }
   if(t.dataset.world){ openWorld(); return }
   if(t.dataset.brief){ openBrief(); return }
@@ -4303,6 +4424,7 @@ document.addEventListener("change", e=>{
   const el=e.target;
   if(qualsChange(el)) return;
   if(islChange(el)) return;
+  if(leaseChange(el)) return;
   if(el.id==="rosterFile"){ const f=el.files&&el.files[0]; if(f){ const r=new FileReader(); r.onload=()=>reviewRoster(r.result); r.readAsText(f) } el.value=""; return }
   if(el.id==="rosterText") return;
   if(el.id==="rosterPdf"){ const f=el.files&&el.files[0]; el.value=""; if(f) readRosterPdf(f); return }

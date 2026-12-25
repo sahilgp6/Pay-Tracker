@@ -416,9 +416,11 @@ function faders(root) {
     f.setAttribute('aria-label', 'Hours this month');
     const show = (H) => {
       const add = bandsPay(k.r, H), gross = k.gross - k.addFly + add;
-      const ex = prof.layoverExempt ? k.dom : 0, ann = (gross - ex) * 12;
+      const cl = k.lease && k.lease.on && k.lease.fbp > 0 ? k.lease : null;
+      const ex = prof.layoverExempt ? k.dom : 0;
+      const ann = cl ? Math.max(0, (gross - ex - cl.fbp + cl.perk) * 12) : (gross - ex) * 12;
       const tax = prof.regime === 'old' ? p.taxOld(ann - 50000 - 2500 - (+prof.oldDeductions || 0)) : p.taxNew(ann - 75000);
-      const net = gross - tax / 12 - k.pfEe - k.pt, dn = net - k.net;
+      const net = gross - (cl ? cl.carCost : 0) - tax / 12 - k.pfEe - k.pt, dn = net - k.net;
       read.innerHTML = `At <b>${H} h</b> (now ${H0} h): flying pay ${p.inr(add)}, take-home about <b>${p.inr(net)}</b>${Math.abs(dn) >= 1 ? ` <span class="${dn > 0 ? 'up' : 'down'}">(${dn > 0 ? '+' : '−'}${p.inr(Math.abs(dn))})</span>` : ''}`;
     };
     f.addEventListener('change', (e) => show(e.detail.value));
